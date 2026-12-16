@@ -1,16 +1,19 @@
-// jobs/nbiTracker.js — Tracks a hypothetical $100 invested in the NoBull Index (NBI) allocations.
+// jobs/nbiTracker.js — Owner's account: $100 invested in the NoBull Index (NBI) allocations EVERY WEEK.
 //
 // How it works:
-//  - Week 1: $100 is split across the NBI allocations (core + tactical + hedge) at current prices.
-//  - Each time NoBull Economics publishes a new week (new effective_date), the portfolio's
-//    current value is rebalanced into the new allocations at current prices.
-//  - Value at any time = sum(shares x current price) + cash.
+//  - Each new week (new effective_date), $100 buys that week's allocations (core + tactical + hedge)
+//    at current prices. Earlier purchases are kept — nothing is sold. Weekly allocation changes
+//    only steer the new money.
+//  - The same $100 also buys SPY (S&P 500) each week, for an apples-to-apples comparison.
+//  - Value at any time = sum(all shares x current price) + any uninvested cash.
 const https = require('https');
 const db = require('../database');
 
 var FINNHUB_KEY = require('../config').FINNHUB_KEY;
 var ALLOCATIONS_URL = process.env.NBI_ALLOCATIONS_URL || 'https://nobulleconomics.com/wp-json/nobull/v1/nbi-allocations';
-var STARTING_VALUE = 100;
+var WEEKLY_AMOUNT = 100;
+var STARTING_VALUE = WEEKLY_AMOUNT; // kept for older callers
+var BENCHMARK = 'SPY';
 
 // NoBull tickers -> Finnhub symbols
 var SYMBOL_MAP = { 'BRKB': 'BRK.B', 'BRK-B': 'BRK.B' };
@@ -29,6 +32,10 @@ db.exec(`
 (function addClosedColumn() {
   var cols = db.prepare('PRAGMA table_info(nbi_weeks)').all().map(function(c) { return c.name; });
   if (cols.indexOf('closed_json') === -1) db.exec('ALTER TABLE nbi_weeks ADD COLUMN closed_json TEXT');
+  // Weekly-purchase account: account value just before this purchase, and the matching SPY buy
+  if (cols.indexOf('value_before') === -1) db.exec('ALTER TABLE nbi_weeks ADD COLUMN value_before REAL');
+  if (cols.indexOf('spy_price') === -1) db.exec('ALTER TABLE nbi_weeks ADD COLUMN spy_price REAL');
+  if (cols.indexOf('spy_shares') === -1) db.exec('ALTER TABLE nbi_weeks ADD COLUMN spy_shares REAL');
 })();
 
 function toSymbol(ticker) {
@@ -125,7 +132,7 @@ function valueHoldings(week, prices) {
 
 var syncing = false;
 var lastSync = null; // last sync result, shown in /api/nbi for troubleshooting
-// Checks NoBull for a new week; rebalances if there is one. Safe to call often.
+// Checks for a new week; buys $100 of it if there is one. Safe to call often.
 async function syncNbi(manualData) {
   if (syncing) return { status: 'busy' };
   syncing = true;
@@ -137,6 +144,31 @@ async function syncNbi(manualData) {
   }
   lastSync = Object.assign({ at: new Date().toISOString() }, result);
   return result;
+}
+
+// Aggregate every purchase into current positions
+function accountState(weeks, prices) {
+  var pos = {}, cash = 0, invested = 0, spyShares = 0, missing = [];
+  weeks.forEach(function(w) {
+    cash += w.cash || 0;
+    invested += w.start_value;
+    spyShares += w.spy_shares || 0;
+    w.holdings.forEach(function(h) {
+      if (!pos[h.symbol]) pos[h.symbol] = { symbol: h.symbol, company: h.company, bucket: h.bucket, shares: 0, cost: 0 };
+      var p = pos[h.symbol];
+      p.shares += h.shares; p.cost += h.shares * h.entry_price; p.company = h.company; p.bucket = h.bucket;
+    });
+  });
+  var value = cash;
+  Object.keys(pos).forEach(function(k) {
+    var p = pos[k], px = prices ? prices[k] : 0;
+    p.price_live = px > 0;
+    p.price = px > 0 ? px : p.cost / p.shares; // fall back to average cost if the quote fails
+    if (!(px > 0)) missing.push(k);
+    p.value = p.shares * p.price;
+    value += p.value;
+  });
+  return { positions: pos, cash: cash, invested: invested, spyShares: spyShares, value: value, missing: missing };
 }
 
 async function doSync(manualData) {
@@ -155,22 +187,16 @@ async function doSync(manualData) {
     var totalWeight = targets.reduce(function(s, t) { return s + t.weight; }, 0);
     if (!targets.length || totalWeight <= 0) throw new Error('Allocations are empty');
 
-    var symbols = targets.map(function(t) { return t.symbol; });
-    if (last) symbols = symbols.concat(last.holdings.map(function(h) { return h.symbol; }));
+    var symbols = targets.map(function(t) { return t.symbol; }).concat([BENCHMARK]);
+    var before = accountState(weeks, null);
+    symbols = symbols.concat(Object.keys(before.positions));
     var prices = await getPrices(symbols);
 
-    var startValue = STARTING_VALUE;
-    if (last) {
-      var v = valueHoldings(last, prices);
-      // Never rebalance on bad data — try again on the next run
-      if (v.missing.length) throw new Error('Missing prices for current holdings: ' + v.missing.join(', '));
-      startValue = v.value;
-      var closed = last.holdings.map(function(h) {
-        return { symbol: h.symbol, company: h.company, bucket: h.bucket, pnl: h.shares * (prices[h.symbol] - h.entry_price) };
-      });
-      db.prepare('UPDATE nbi_weeks SET closed_json = ? WHERE id = ?').run(JSON.stringify(closed), last.id);
-    }
+    var state = accountState(weeks, prices);
+    // Never buy on bad data — try again on the next run
+    if (state.missing.length) throw new Error('Missing prices for current holdings: ' + state.missing.join(', '));
     var missingNew = targets.filter(function(t) { return !(prices[t.symbol] > 0); }).map(function(t) { return t.symbol; });
+    if (!(prices[BENCHMARK] > 0)) missingNew.push(BENCHMARK);
     if (missingNew.length) throw new Error('Missing prices for new allocations: ' + missingNew.join(', '));
 
     // Any weight not allocated (portfolio_total < 100) stays as cash
@@ -178,7 +204,7 @@ async function doSync(manualData) {
     var scale = totalWeight > 100 ? 100 / totalWeight : 1;
     var holdings = targets.map(function(t) {
       var w = t.weight * scale;
-      var dollars = startValue * w / 100;
+      var dollars = WEEKLY_AMOUNT * w / 100;
       return {
         symbol: t.symbol, ticker: t.ticker, company: t.company, bucket: t.bucket,
         weight: Math.round(w * 100) / 100,
@@ -187,60 +213,74 @@ async function doSync(manualData) {
         dollars_at_entry: dollars
       };
     });
-    var cash = startValue * (1 - investedFraction);
+    var cash = WEEKLY_AMOUNT * (1 - investedFraction);
 
-    db.prepare('INSERT INTO nbi_weeks (effective_date, start_value, cash, holdings_json) VALUES (?, ?, ?, ?)')
-      .run(effective, startValue, cash, JSON.stringify(holdings));
-    console.log('NBI tracker: rebalanced into week of ' + effective + ' at $' + startValue.toFixed(2));
-    return { status: 'rebalanced', effective_date: effective, start_value: startValue };
+    db.prepare('INSERT INTO nbi_weeks (effective_date, start_value, cash, holdings_json, value_before, spy_price, spy_shares) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(effective, WEEKLY_AMOUNT, cash, JSON.stringify(holdings), weeks.length ? state.value : 0, prices[BENCHMARK], WEEKLY_AMOUNT / prices[BENCHMARK]);
+    console.log('NBI tracker: bought $' + WEEKLY_AMOUNT + ' of week ' + effective + ' (account was $' + state.value.toFixed(2) + ')');
+    return { status: 'bought', effective_date: effective, amount: WEEKLY_AMOUNT, value_before: state.value };
   } catch (err) {
     console.error('NBI tracker sync error:', err.message);
     return { status: 'error', error: err.message };
   }
 }
 
-// Current portfolio snapshot for the API
+// Current account snapshot for the API
 async function getNbiStatus() {
   var weeks = getWeeks();
-  if (!weeks.length) return { started: false, starting_value: STARTING_VALUE, last_sync: lastSync };
+  if (!weeks.length) return { started: false, weekly_amount: WEEKLY_AMOUNT, last_sync: lastSync };
   var cur = weeks[weeks.length - 1];
-  var prices = await getPrices(cur.holdings.map(function(h) { return h.symbol; }));
+  var syms = [];
+  weeks.forEach(function(w) { w.holdings.forEach(function(h) { if (syms.indexOf(h.symbol) === -1) syms.push(h.symbol); }); });
+  var prices = await getPrices(syms.concat([BENCHMARK]));
+  var st = accountState(weeks, prices);
 
-  var value = cur.cash || 0;
-  var holdings = cur.holdings.map(function(h) {
-    var p = prices[h.symbol] > 0 ? prices[h.symbol] : h.entry_price; // fall back to entry if quote fails
-    var v = h.shares * p;
-    value += v;
+  var holdings = Object.keys(st.positions).map(function(k) {
+    var p = st.positions[k], avg = p.cost / p.shares;
+    var thisWeek = cur.holdings.filter(function(h) { return h.symbol === k; })[0];
     return {
-      symbol: h.symbol, company: h.company, bucket: h.bucket, weight: h.weight,
-      shares: h.shares, entry_price: h.entry_price, current_price: p, price_live: prices[h.symbol] > 0,
-      value: v, return_pct: (p / h.entry_price - 1) * 100
+      symbol: k, company: p.company, bucket: p.bucket,
+      weight: st.value > 0 ? p.value / st.value * 100 : 0,          // share of the account today
+      this_week_weight: thisWeek ? thisWeek.weight : 0,            // this week's NBI allocation
+      shares: p.shares, entry_price: avg, current_price: p.price, price_live: p.price_live,
+      cost: p.cost, value: p.value, return_pct: (p.price / avg - 1) * 100
     };
   });
   holdings.sort(function(a, b) { return b.value - a.value; });
 
+  var spyPrice = prices[BENCHMARK] > 0 ? prices[BENCHMARK] : null;
+  var spyValue = spyPrice && st.spyShares ? st.spyShares * spyPrice : null;
+  var spyInvested = weeks.filter(function(w) { return w.spy_shares; }).reduce(function(s, w) { return s + w.start_value; }, 0);
+
   var history = weeks.map(function(w, i) {
-    var end = i < weeks.length - 1 ? weeks[i + 1].start_value : value;
+    var investedToDate = weeks.slice(0, i + 1).reduce(function(s, x) { return s + x.start_value; }, 0);
+    var end = i < weeks.length - 1 ? weeks[i + 1].value_before : st.value;
     return {
-      effective_date: w.effective_date, start_value: w.start_value, end_value: end,
-      week_return_pct: (end / w.start_value - 1) * 100, current: i === weeks.length - 1
+      effective_date: w.effective_date, amount: w.start_value, invested_to_date: investedToDate,
+      end_value: end, gain: end - investedToDate, gain_pct: (end / investedToDate - 1) * 100,
+      current: i === weeks.length - 1
     };
   });
+  var afterLastBuy = (cur.value_before || 0) + cur.start_value;
 
   return {
     started: true,
-    starting_value: STARTING_VALUE,
+    weekly_amount: WEEKLY_AMOUNT,
     inception_date: weeks[0].effective_date,
     week_of: cur.effective_date,
-    rebalanced_at: cur.rebalanced_at,
-    value: value,
-    cash: cur.cash || 0,
-    total_return_pct: (value / STARTING_VALUE - 1) * 100,
-    week_return_pct: (value / cur.start_value - 1) * 100,
+    bought_at: cur.rebalanced_at,
+    weeks_count: weeks.length,
+    value: st.value,
+    invested: st.invested,
+    gain: st.value - st.invested,
+    cash: st.cash,
+    total_return_pct: (st.value / st.invested - 1) * 100,         // gain on money put in
+    week_return_pct: (st.value / afterLastBuy - 1) * 100,          // since this week's buy
+    spy: spyValue ? { value: spyValue, invested: spyInvested, total_return_pct: (spyValue / spyInvested - 1) * 100 } : null,
     holdings: holdings,
     history: history,
     last_sync: lastSync
   };
 }
 
-module.exports = { syncNbi: syncNbi, getNbiStatus: getNbiStatus, parseAllocations: parseAllocations, getPrices: getPrices, getWeeks: getWeeks, getJson: getJson };
+module.exports = { syncNbi: syncNbi, getNbiStatus: getNbiStatus, parseAllocations: parseAllocations, getPrices: getPrices, getWeeks: getWeeks, getJson: getJson, accountState: accountState, WEEKLY_AMOUNT: WEEKLY_AMOUNT, BENCHMARK: BENCHMARK };

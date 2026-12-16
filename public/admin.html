@@ -233,11 +233,41 @@
         <div class="page-title">NoBull Index Weekly Allocations</div>
         <div class="card">
           <div class="card-title">Update this week</div>
-          <p class="text-sm text-gray" style="margin-bottom:12px;">1. Open <a href="https://nobulleconomics.com/wp-json/nobull/v1/nbi-allocations" target="_blank" rel="noopener" style="color:var(--white);">the allocations data</a> in a new tab.<br>2. Select all (Ctrl/Cmd+A), copy, and paste it below.<br>3. Click Save. The $100 portfolio rebalances into the new week at current prices. Pasting the same week twice does nothing.</p>
+          <p class="text-sm text-gray" style="margin-bottom:12px;">1. Open <a href="https://nobulleconomics.com/wp-json/nobull/v1/nbi-allocations" target="_blank" rel="noopener" style="color:var(--white);">the allocations data</a> in a new tab.<br>2. Select all (Ctrl/Cmd+A), copy, and paste it below.<br>3. Click Save. $100 buys the new week&#39;s allocation at current prices (earlier buys are kept). Pasting the same week twice does nothing.</p>
           <textarea id="nbiJson" rows="10" style="width:100%;background:var(--navy-dark);border:1px solid var(--border);border-radius:8px;color:var(--white);padding:10px;font-family:monospace;font-size:12px;" placeholder='{"effective_date":"2026-12-15", ...}'></textarea>
           <button class="btn btn-green btn-sm" id="nbiSaveBtn" style="margin-top:12px;">Save Allocations</button>
           <div id="nbiResult" class="text-sm text-gray" style="margin-top:10px;"></div>
         </div>
+        <div class="card">
+          <div class="card-title">Weekly: NB Index BM Dashboard</div>
+          <p class="text-sm text-gray" style="margin-bottom:12px;">Upload this week&#39;s dashboard (.xlsx). The site reads the SPX Medians, BM, Finance Model, NBS Data, 3yr averages and Cash Flow tabs for the NBI vs S&amp;P 500 comparison.</p>
+          <input type="file" id="bmFile" accept=".xlsx">
+          <button class="btn btn-green btn-sm" id="bmUploadBtn" style="margin-left:8px;">Upload Dashboard</button>
+          <div id="bmResult" class="text-sm text-gray" style="margin-top:10px;"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">After earnings: NBI Owner Financial Model</div>
+          <p class="text-sm text-gray" style="margin-bottom:12px;">Upload the model (.xlsx) when you refresh company financials. The site reads the Inputs tab: revenue, net income and FCF by year, market cap and forward P/E and P/S. Allocations come from the weekly paste, not this file.</p>
+          <input type="file" id="modelFile" accept=".xlsx">
+          <button class="btn btn-green btn-sm" id="modelUploadBtn" style="margin-left:8px;">Upload Model</button>
+          <div id="modelResult" class="text-sm text-gray" style="margin-top:10px;"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Optional: S&amp;P 500 per-share figures</div>
+          <p class="text-sm text-gray" style="margin-bottom:12px;">Lets the site compare profit and sales owned against the same money in the S&amp;P 500. S&amp;P Dow Jones Indices publishes these free (&ldquo;S&amp;P 500 earnings and estimates&rdquo;). Use operating or reported EPS consistently. Update a few times a year.</p>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:10px;">
+            <label class="text-sm text-gray">As-of date<input type="date" id="spAsOf" class="sp-in"></label>
+            <label class="text-sm text-gray">Index level that date<input type="number" step="any" id="spLevel" class="sp-in"></label>
+          </div>
+          <table style="width:100%;"><thead><tr><th></th><th>FY-2</th><th>FY-1</th><th>FY0</th><th>LTM</th><th>NTM (est.)</th></tr></thead><tbody>
+            <tr><td class="text-sm text-gray">Year label</td><td><input id="spL_fy2" class="sp-in" placeholder="2023"></td><td><input id="spL_fy1" class="sp-in" placeholder="2024"></td><td><input id="spL_fy0" class="sp-in" placeholder="2025"></td><td><input id="spL_ltm" class="sp-in" placeholder="LTM"></td><td><input id="spL_ntm" class="sp-in" placeholder="NTM"></td></tr>
+            <tr><td class="text-sm text-gray">EPS ($)</td><td><input type="number" step="any" id="spE_fy2" class="sp-in"></td><td><input type="number" step="any" id="spE_fy1" class="sp-in"></td><td><input type="number" step="any" id="spE_fy0" class="sp-in"></td><td><input type="number" step="any" id="spE_ltm" class="sp-in"></td><td><input type="number" step="any" id="spE_ntm" class="sp-in"></td></tr>
+            <tr><td class="text-sm text-gray">Sales / share ($)</td><td><input type="number" step="any" id="spS_fy2" class="sp-in"></td><td><input type="number" step="any" id="spS_fy1" class="sp-in"></td><td><input type="number" step="any" id="spS_fy0" class="sp-in"></td><td><input type="number" step="any" id="spS_ltm" class="sp-in"></td><td><input type="number" step="any" id="spS_ntm" class="sp-in"></td></tr>
+          </tbody></table>
+          <button class="btn btn-green btn-sm" id="spSaveBtn" style="margin-top:12px;">Save S&amp;P 500 Figures</button>
+          <div id="spResult" class="text-sm text-gray" style="margin-top:10px;"></div>
+        </div>
+        <style>.sp-in{width:100%;background:var(--navy-dark);border:1px solid var(--border);border-radius:6px;color:var(--white);padding:6px;margin-top:4px;}</style>
       </div>
 
       <!-- PRICE STATUS -->
@@ -356,6 +386,7 @@ function login() {
 // ==================== LOAD DATA ====================
 function loadAll() {
   loadOverview();
+  loadNbiInputs();
   loadCompetitions();
   loadUsers();
   loadInvites();
@@ -601,6 +632,43 @@ document.getElementById('newInviteBtn').addEventListener('click', function() { d
 document.getElementById('inviteModalCancel').addEventListener('click', function() { document.getElementById('inviteModal').classList.remove('visible'); });
 document.getElementById('inviteModalSave').addEventListener('click', createInvite);
 document.getElementById('fetchPricesBtn').addEventListener('click', fetchPricesNow);
+function uploadXlsx(inputId, path, outId) {
+  var f = document.getElementById(inputId).files[0], out = document.getElementById(outId);
+  if (!f) { out.textContent = 'Choose an .xlsx file first.'; return; }
+  out.textContent = 'Uploading and reading ' + f.name + '...';
+  fetch(API_BASE + path, { method: 'POST', headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/octet-stream', 'X-Filename': f.name }, body: f })
+    .then(function(res) { return res.json().then(function(d) { if (!res.ok) throw new Error(d.error || 'Upload failed'); return d; }); })
+    .then(function(d) {
+      out.textContent = path.indexOf('model') !== -1
+        ? 'Loaded ' + d.companies + ' companies from the model.'
+        : 'Loaded dashboard as of ' + d.as_of + ': ' + d.sp500_companies + ' S&P 500 companies, ' + d.nbi_companies + ' NBI companies.';
+      showToast('Upload saved'); loadNbiInputs();
+    }).catch(function(e) { out.textContent = 'Error: ' + e.message; showToast(e.message, true); });
+}
+document.getElementById('bmUploadBtn').addEventListener('click', function() { uploadXlsx('bmFile', '/admin/nbi-dashboard', 'bmResult'); });
+document.getElementById('modelUploadBtn').addEventListener('click', function() { uploadXlsx('modelFile', '/admin/nbi-model', 'modelResult'); });
+var SP_P = ['fy2', 'fy1', 'fy0', 'ltm', 'ntm'];
+document.getElementById('spSaveBtn').addEventListener('click', function() {
+  var g = function(id) { return document.getElementById(id).value; };
+  var body = { as_of: g('spAsOf'), level: g('spLevel'), eps: {}, sps: {}, labels: {} };
+  SP_P.forEach(function(p) { body.eps[p] = g('spE_' + p); body.sps[p] = g('spS_' + p); body.labels[p] = g('spL_' + p); });
+  api('POST', '/admin/sp500', body).then(function() { document.getElementById('spResult').textContent = 'Saved.'; showToast('S&P 500 figures saved'); })
+    .catch(function(e) { document.getElementById('spResult').textContent = 'Error: ' + e.message; showToast(e.message, true); });
+});
+function loadNbiInputs() {
+  api('GET', '/admin/nbi-inputs').then(function(d) {
+    var when = function(x) { return x ? (x.filename || '') + ' (uploaded ' + x.uploaded_at + ' UTC' + (x.as_of ? ', as of ' + x.as_of : '') + ')' : 'Not uploaded yet'; };
+    if (!document.getElementById('bmResult').textContent) document.getElementById('bmResult').textContent = 'Current: ' + when(d.bm_dashboard);
+    if (!document.getElementById('modelResult').textContent) document.getElementById('modelResult').textContent = 'Current: ' + when(d.owner_model);
+    var sp = d.sp500; if (!sp) return;
+    document.getElementById('spAsOf').value = sp.as_of || ''; document.getElementById('spLevel').value = sp.level || '';
+    SP_P.forEach(function(p) {
+      document.getElementById('spE_' + p).value = sp.eps[p] != null ? sp.eps[p] : '';
+      document.getElementById('spS_' + p).value = sp.sps[p] != null ? sp.sps[p] : '';
+      document.getElementById('spL_' + p).value = sp.labels[p] || '';
+    });
+  }).catch(function() {});
+}
 document.getElementById('nbiSaveBtn').addEventListener('click', function() {
   var out = document.getElementById('nbiResult');
   var data;
@@ -610,7 +678,7 @@ document.getElementById('nbiSaveBtn').addEventListener('click', function() {
   api('POST', '/admin/nbi-allocations', data).then(function(r) {
     out.textContent = r.status === 'up_to_date'
       ? 'Already up to date for week of ' + r.effective_date + '.'
-      : 'Rebalanced into week of ' + r.effective_date + ' at $' + Number(r.start_value).toFixed(2) + '.';
+      : 'Bought $' + Number(r.amount || 100).toFixed(0) + ' of the week of ' + r.effective_date + ' (account was $' + Number(r.value_before || 0).toFixed(2) + ' before the buy).';
     showToast('NBI allocations saved');
   }).catch(function(err) { out.textContent = 'Error: ' + err.message; showToast(err.message, true); })
     .then(function() { btn.disabled = false; });

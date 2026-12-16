@@ -22,6 +22,40 @@ router.post('/nbi-allocations', async (req, res) => {
   res.json(result);
 });
 
+// ----- NBI data inputs (owner model, BM dashboard, S&P 500 figures) -----
+const nbiData = require('../jobs/nbiData');
+const rawXlsx = express.raw({ type: ['application/octet-stream', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'], limit: '15mb' });
+function uploadHandler(parse) {
+  return async (req, res) => {
+    try {
+      if (!req.body || !req.body.length) return res.status(400).json({ error: 'No file received' });
+      const name = String(req.headers['x-filename'] || 'upload.xlsx').slice(0, 120);
+      if (!/\.xlsx$/i.test(name)) return res.status(400).json({ error: 'Please upload an .xlsx file (Excel: File > Save As > Excel Workbook).' });
+      res.json(await parse(req.body, name));
+    } catch (err) {
+      console.error('NBI upload error:', err.message);
+      res.status(400).json({ error: err.message });
+    }
+  };
+}
+// POST /api/admin/nbi-model — NBI Owner Financial Model (.xlsx)
+router.post('/nbi-model', rawXlsx, uploadHandler(nbiData.parseOwnerModel));
+// POST /api/admin/nbi-dashboard — NB Index BM Dashboard (.xlsx)
+router.post('/nbi-dashboard', rawXlsx, uploadHandler(nbiData.parseBmDashboard));
+// POST /api/admin/sp500 — S&P 500 per-share figures
+router.post('/sp500', async (req, res) => {
+  try {
+    const { getPrices } = require('../jobs/nbiTracker');
+    const px = await getPrices(['SPY']);
+    res.json(nbiData.saveSp500(req.body || {}, px.SPY > 0 ? px.SPY : null));
+  } catch (err) { res.status(400).json({ error: err.message }); }
+});
+// GET /api/admin/nbi-inputs — what's loaded
+router.get('/nbi-inputs', (req, res) => {
+  const pick = d => d ? { uploaded_at: d._uploaded_at, filename: d._filename, as_of: d.as_of || d.allocation_date || null } : null;
+  res.json({ owner_model: pick(nbiData.load('owner_model')), bm_dashboard: pick(nbiData.load('bm_dashboard')), sp500: nbiData.load('sp500') });
+});
+
 // GET /api/admin/stats — overall platform stats
 router.get('/stats', (req, res) => {
   const users = db.prepare('SELECT COUNT(*) as count FROM users').get().count;

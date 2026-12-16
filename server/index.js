@@ -179,8 +179,6 @@ cron.schedule('*/30 13-21 * * 1-5', () => { syncNbi(); });
 
 // NBI performance: closing snapshot (runs after 4pm New York; extra runs are no-ops)
 cron.schedule('*/15 20-23 * * 1-5', () => { nbiPerf.recordDailySnapshot(); });
-// NBI owner's view: refresh company fundamentals once a day
-cron.schedule('45 23 * * 1-5', () => { nbiPerf.refreshFundamentals(); });
 
 // ==================== STARTUP ====================
 initWebSocket(server);
@@ -195,7 +193,6 @@ server.listen(PORT, () => {
   if (COMPETITIONS_ENABLED) updateCompetitionStatuses();
   syncNbi();
   nbiPerf.recordDailySnapshot();
-  setTimeout(() => nbiPerf.refreshFundamentals(), 30000); // skips symbols fetched in the last 20 hours
 });
 
 module.exports = app;
