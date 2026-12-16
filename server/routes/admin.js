@@ -3,12 +3,24 @@ const express = require('express');
 const db = require('../database');
 const { authenticate, adminOnly } = require('../middleware/auth');
 const { fetchPrices } = require('../jobs/fetchPrices');
+const { syncNbi } = require('../jobs/nbiTracker');
 
 const router = express.Router();
 
 // All admin routes require authentication + admin role
 router.use(authenticate);
 router.use(adminOnly);
+
+// POST /api/admin/nbi-allocations — paste this week's NoBull Index allocations JSON
+router.post('/nbi-allocations', async (req, res) => {
+  const data = req.body;
+  if (!data || typeof data !== 'object' || !data.effective_date || !Array.isArray(data.segments)) {
+    return res.status(400).json({ error: 'That does not look like the NoBull allocations data (needs effective_date and segments).' });
+  }
+  const result = await syncNbi(data);
+  if (result.status === 'error' || result.status === 'busy') return res.status(400).json({ error: result.error || 'Tracker is busy, try again in a minute.' });
+  res.json(result);
+});
 
 // GET /api/admin/stats — overall platform stats
 router.get('/stats', (req, res) => {

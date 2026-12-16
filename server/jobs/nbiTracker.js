@@ -121,12 +121,12 @@ function valueHoldings(week, prices) {
 var syncing = false;
 var lastSync = null; // last sync result, shown in /api/nbi for troubleshooting
 // Checks NoBull for a new week; rebalances if there is one. Safe to call often.
-async function syncNbi() {
+async function syncNbi(manualData) {
   if (syncing) return { status: 'busy' };
   syncing = true;
   var result;
   try {
-    result = await doSync();
+    result = await doSync(manualData);
   } finally {
     syncing = false;
   }
@@ -134,14 +134,16 @@ async function syncNbi() {
   return result;
 }
 
-async function doSync() {
+async function doSync(manualData) {
   try {
-    var data = await getJson(ALLOCATIONS_URL + '?refresh=' + Date.now());
+    // Allocations pasted in by an admin, or fetched from NoBull (that fetch is often blocked by SiteGround)
+    var data = manualData || await getJson(ALLOCATIONS_URL + '?refresh=' + Date.now());
     var effective = data.effective_date;
     if (!effective) throw new Error('No effective_date in allocations');
 
     var weeks = getWeeks();
     var last = weeks[weeks.length - 1];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(effective)) throw new Error('effective_date must look like 2026-12-15');
     if (last && last.effective_date >= effective) return { status: 'up_to_date', effective_date: last.effective_date };
 
     var targets = parseAllocations(data);
