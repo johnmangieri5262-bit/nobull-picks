@@ -153,6 +153,7 @@
 
 <nav class="nav" id="mainNav">
   <div class="nav-tab active" data-page="nbi">NoBull Index $100</div>
+  <div class="nav-tab" data-page="performance">Performance</div>
 </nav>
 
 <div class="auth-page" id="authPage">
@@ -192,6 +193,19 @@
     </div>
     <div class="portfolio-summary" id="nbiSummary" style="display:none;"></div>
     <div class="card">
+      <div class="card-title">Current Holdings</div>
+      <div id="nbiHoldings" style="overflow-x:auto;"><div class="loading">Loading NoBull Index portfolio</div></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Weekly History</div>
+      <div id="nbiHistory" style="overflow-x:auto;"></div>
+    </div>
+    <p style="font-size:11px;color:var(--gray-dark);">Hypothetical, for informational purposes only. Assumes fractional shares, no fees or taxes, and rebalancing at the price when each new week's allocation is picked up. Not investment advice.</p>
+  </div>
+
+  <!-- NBI LONG-TERM PERFORMANCE -->
+  <div class="page" id="page-performance">
+    <div class="card">
       <div class="card-title">Growth of $100 <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--gray-dark);" id="perfChartNote"></span></div>
       <div id="perfChart"><div class="loading">Loading performance</div></div>
     </div>
@@ -212,14 +226,6 @@
       <div class="card-title">What Drove the Return <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--gray-dark);">(since inception)</span></div>
       <div id="perfSegments" style="margin-bottom:16px;"></div>
       <div id="perfContrib" style="overflow-x:auto;"></div>
-    </div>
-    <div class="card">
-      <div class="card-title">Current Holdings</div>
-      <div id="nbiHoldings" style="overflow-x:auto;"><div class="loading">Loading NoBull Index portfolio</div></div>
-    </div>
-    <div class="card">
-      <div class="card-title">Weekly History</div>
-      <div id="nbiHistory" style="overflow-x:auto;"></div>
     </div>
     <p style="font-size:11px;color:var(--gray-dark);">Hypothetical, for informational purposes only. Assumes fractional shares, no fees or taxes, and rebalancing at the price when each new week&#39;s allocation is entered. Daily values are recorded after each market close; the S&amp;P 500 comparison uses SPY from the first recorded day. Company figures are trailing-twelve-month data from Finnhub and exclude ETFs. Not investment advice.</p>
   </div>
