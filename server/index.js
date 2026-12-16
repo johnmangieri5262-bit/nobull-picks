@@ -16,21 +16,10 @@ const picksRoutes = require('./routes/picks');
 const leaguesRoutes = require('./routes/leagues');
 const adminRoutes = require('./routes/admin');
 const { initWebSocket, broadcastLeaderboard, broadcastPriceUpdate, broadcastStatusChange, getStats } = require('./websocket');
-const { fetchPrices } = require('./jobs/fetchPrices');
+const { fetchPrices, getPrice } = require('./jobs/fetchPrices');
+const { runQuarterCalendar } = require('./jobs/quarters');
 const { syncNbi } = require('./jobs/nbiTracker');
 
-// ==================== AUTO-SEED ====================
-// Ensure Q3 2026 competition exists on every startup
-(function autoSeed() {
-  const existing = db.prepare('SELECT id FROM competitions LIMIT 1').get();
-  if (!existing) {
-    db.prepare(`
-      INSERT INTO competitions (name, type, quarter, year, draft_start, lock_date, end_date, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run('Q3 2026', 'quarterly', 'Q3', 2026, '2026-06-01', '2026-07-01', '2026-09-30', 'drafting');
-    console.log('Auto-seeded Q3 2026 competition (drafting)');
-  }
-})();
 // Auto-seed NoBull Official picks
 async function seedOfficialPicks() {
   try {
@@ -146,39 +135,9 @@ app.get('*', (req, res) => {
 });
 
 // ==================== SCHEDULED JOBS ====================
+// Quarterly calendar: create next quarter, open drafting, lock at quarter start, end + freeze results
 function updateCompetitionStatuses() {
-  const now = new Date().toISOString().split('T')[0];
-  
-  db.prepare(`
-    UPDATE competitions SET status = 'drafting' 
-    WHERE status = 'upcoming' AND draft_start <= ?
-  `).run(now);
-
-  const toLock = db.prepare(`
-    SELECT id FROM competitions WHERE status = 'drafting' AND lock_date <= ?
-  `).all(now);
-  
-  for (const comp of toLock) {
-    db.prepare(`
-      UPDATE picks SET locked = 1, entry_price = COALESCE(current_price, entry_price)
-      WHERE competition_id = ? AND locked = 0
-    `).run(comp.id);
-    
-    const underMin = db.prepare(`
-      SELECT user_id FROM picks WHERE competition_id = ? GROUP BY user_id HAVING COUNT(*) < 3
-    `).all(comp.id);
-    for (const u of underMin) {
-      db.prepare('DELETE FROM picks WHERE competition_id = ? AND user_id = ?').run(comp.id, u.user_id);
-    }
-
-    db.prepare('UPDATE competitions SET status = ? WHERE id = ?').run('active', comp.id);
-    console.log(`Competition ${comp.id} is now ACTIVE. Picks locked.`);
-  }
-
-  db.prepare(`
-    UPDATE competitions SET status = 'ended' 
-    WHERE status = 'active' AND end_date < ?
-  `).run(now);
+  return runQuarterCalendar(getPrice);
 }
 
 // Run status check every hour

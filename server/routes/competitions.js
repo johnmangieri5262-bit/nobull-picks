@@ -14,7 +14,24 @@ router.get('/', (req, res) => {
     FROM competitions c
     ORDER BY c.year DESC, c.lock_date DESC
   `).all();
+  // Winner (best average return) for finished quarters
+  competitions.forEach(c => {
+    if (c.status !== 'ended') return;
+    const w = db.prepare(`SELECT u.display_name, ROUND(AVG(p.return_pct), 2) as avg_return FROM picks p JOIN users u ON u.id = p.user_id
+      WHERE p.competition_id = ? GROUP BY u.id ORDER BY avg_return DESC LIMIT 1`).get(c.id);
+    c.winner = w || null;
+  });
   res.json({ competitions });
+});
+
+// GET /api/competitions/current — the quarter in play (active) and the one open for picks (drafting)
+router.get('/current', (req, res) => {
+  const q = status => db.prepare(`
+    SELECT c.*,
+      (SELECT COUNT(DISTINCT p.user_id) FROM picks p WHERE p.competition_id = c.id) as player_count,
+      (SELECT COUNT(*) FROM picks p WHERE p.competition_id = c.id) as total_picks
+    FROM competitions c WHERE c.status = ? ORDER BY c.lock_date ASC LIMIT 1`).get(status);
+  res.json({ active: q('active') || null, drafting: q('drafting') || null });
 });
 
 // GET /api/competitions/active — get current active/drafting competition

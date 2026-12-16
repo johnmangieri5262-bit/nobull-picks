@@ -250,7 +250,7 @@
   <!-- MY PICKS -->
   <div class="page" id="page-picks">
     <div class="card">
-      <div class="card-title">NoBull Official Competition — My Picks (<span id="pickCount">0</span>/10 picks)</div>
+      <div class="card-title"><span id="myPicksTitle">NoBull Official Competition</span> — My Picks (<span id="pickCount">0</span>/10 picks)</div>
       <div class="portfolio-summary" id="portfolioSummary" style="display:none;"></div>
       <div class="picks-grid" id="picksGrid"><div class="loading">Loading picks</div></div>
       <div class="add-section" id="addPickSection">
@@ -263,8 +263,12 @@
           <input type="text" id="pickName" placeholder="Company name" style="max-width:200px;">
           <button class="btn btn-primary btn-sm" id="addPickBtn">+ Add Pick</button>
         </div>
-        <p style="color:#c41e1e;font-size:11px;margin-top:8px;font-weight:600;">&#x26A0;&#xFE0F; Picks lock instantly at the current market price. No changes or take-backs once added.</p>
+        <p style="color:var(--gray);font-size:11px;margin-top:8px;">You need 3&ndash;10 picks. Picks lock on the first day of the quarter, and every pick&#39;s return is measured from that day&#39;s starting price so everyone starts even.</p>
           </div>
+    </div>
+    <div class="card" id="inPlayCard" style="display:none;margin-top:20px;">
+      <div class="card-title"><span id="inPlayTitle"></span> &mdash; In Play (locked)</div>
+      <div class="picks-grid" id="inPlayGrid"></div>
     </div>
     <div class="card" id="leaguePicksCard" style="display:none;margin-top:20px;">
       <div class="card-title">My League Picks</div>
@@ -335,11 +339,10 @@
       <div class="card-title">Competition Rules</div>
       <ul class="rules-list">
         <li><strong>Picks:</strong> Each player selects 3-10 investments (stocks, ETFs, or crypto).</li>
-        <li><strong>Drafting Period:</strong> 1 month before the competition starts, you can begin adding picks. Add, remove, or change picks freely until lock date.</li>
-        <li><strong>Lock Date:</strong> On competition start, all picks are frozen and entry prices are recorded at market close.</li>
+        <li><strong>Drafting Period:</strong> Drafting opens 1 month before each quarter starts. Add picks any time until the lock date.</li>
+        <li><strong>Lock Date:</strong> On the first day of the quarter, all picks are frozen and everyone&#39;s entry prices are reset to the same starting price.</li>
         <li><strong>Scoring:</strong> Equal-weighted average % return across all picks. If you pick 5 stocks, each counts for 20%.</li>
         <li><strong>Quarterly Competitions:</strong> Each quarter (Q1-Q4) runs independently. Winners crowned at quarter end.</li>
-        <li><strong>Yearly Championship:</strong> Your best 3 quarterly performances are averaged for the yearly leaderboard.</li>
         <li><strong>Eligible Tickers:</strong> All US-listed stocks and ETFs. Top-50 crypto by market cap. No penny stocks under $1.</li>
         <li><strong>Tie Breaker:</strong> Player with fewer picks wins (more concentrated = more conviction).</li>
         <li><strong>Minimum Picks:</strong> You need at least 3 picks by lock date or you are removed from the competition.</li>
@@ -355,7 +358,8 @@ window.addEventListener('unhandledrejection', function(e) { e.preventDefault(); 
 var API_BASE = window.location.origin + '/api';
 var token = null;
 var currentUser = null;
-var activeCompetition = null;
+var activeCompetition = null; // quarter shown on the competition page (active, else drafting)
+var pickCompetition = null;   // quarter open for picks (drafting, else active)
 var myPicks = [];
 
 function api(method, path, body) {
@@ -397,7 +401,7 @@ function register() {
 }
 
 function logout() {
-  token = null; currentUser = null; activeCompetition = null; myPicks = [];
+  token = null; currentUser = null; activeCompetition = null; pickCompetition = null; myPicks = [];
   clearSession();
   document.getElementById('authPage').style.display = 'flex';
   document.getElementById('mainContent').style.display = 'none';
@@ -427,18 +431,20 @@ function loadDashboard() {
 }
 
 function loadCompetition() {
-  api('GET', '/competitions/active').then(function(data) {
-    activeCompetition = data.competition;
-    renderCompetitionBanner();
+  return api('GET', '/competitions/current').then(function(data) {
+    activeCompetition = data.active || data.drafting;
+    pickCompetition = data.drafting || data.active;
+    if (activeCompetition) renderCompetitionBanner();
+    else document.getElementById('compName').textContent = 'No competition right now';
   }).catch(function() {
-    document.getElementById('compName').textContent = 'No active competition';
+    document.getElementById('compName').textContent = 'No competition right now';
   });
 }
 
 function loadLeaderboard() {
   if (!activeCompetition) {
-    api('GET', '/competitions/active').then(function(data) {
-      activeCompetition = data.competition; renderCompetitionBanner();
+    loadCompetition().then(function() {
+      if (!activeCompetition) throw new Error('none');
       return api('GET', '/competitions/' + activeCompetition.id + '/leaderboard');
     }).then(function(data) { renderLeaderboard(data.leaderboard); }).catch(function() {
       document.getElementById('leaderboardBody').innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--gray);">No data yet</td></tr>';
@@ -452,13 +458,38 @@ function loadLeaderboard() {
   }
 }
 
+var myPicksTries = 0;
 function loadMyPicks() {
-  if (!activeCompetition) { setTimeout(loadMyPicks, 1000); return; }
-  api('GET', '/picks?competition_id=' + activeCompetition.id).then(function(data) {
-myPicks = data.picks; renderPicks(); loadMyLeaguePicks();
+  if (!pickCompetition) {
+    if (++myPicksTries < 10) { setTimeout(loadMyPicks, 1000); return; }
+    document.getElementById('picksGrid').innerHTML = '<div class="empty-state">No quarter is open for picks right now. Drafting opens 1 month before each quarter.</div>';
+    document.getElementById('addPickSection').style.display = 'none';
+    return;
+  }
+  document.getElementById('myPicksTitle').textContent = pickCompetition.name;
+  api('GET', '/picks?competition_id=' + pickCompetition.id).then(function(data) {
+    myPicks = data.picks; renderPicks(); loadMyLeaguePicks(); loadInPlayPicks();
   }).catch(function() {
     document.getElementById('picksGrid').innerHTML = '<div class="empty-state">Could not load picks</div>';
   });
+}
+
+// When one quarter is in play and the next is drafting, also show the in-play picks (read-only)
+function loadInPlayPicks() {
+  var card = document.getElementById('inPlayCard');
+  if (!activeCompetition || !pickCompetition || activeCompetition.id === pickCompetition.id) { card.style.display = 'none'; return; }
+  api('GET', '/picks?competition_id=' + activeCompetition.id).then(function(data) {
+    if (!data.picks.length) { card.style.display = 'none'; return; }
+    document.getElementById('inPlayTitle').textContent = activeCompetition.name;
+    var html = '';
+    data.picks.forEach(function(p) {
+      var r = p.return_pct || 0, rc = r >= 0 ? 'positive' : 'negative';
+      html += '<div class="pick-card"><div><div class="pick-ticker">' + p.symbol + '</div><div class="pick-name">' + p.name + '</div></div>' +
+        '<div style="text-align:right;"><div class="mono ' + rc + '">' + (r >= 0 ? '+' : '') + r.toFixed(2) + '%</div><div class="pick-price">$' + (p.entry_price || 0).toFixed(2) + ' &rarr; $' + (p.current_price || 0).toFixed(2) + '</div></div></div>';
+    });
+    document.getElementById('inPlayGrid').innerHTML = html;
+    card.style.display = 'block';
+  }).catch(function() { card.style.display = 'none'; });
 }
 
 function loadHistory() {
@@ -553,7 +584,7 @@ function renderPicks() {
   var grid = document.getElementById('picksGrid');
   var summary = document.getElementById('portfolioSummary');
   document.getElementById('pickCount').textContent = myPicks.length;
-  var canEdit = activeCompetition && activeCompetition.status === 'drafting';
+  var canEdit = pickCompetition && pickCompetition.status === 'drafting';
   document.getElementById('addPickSection').style.display = canEdit && myPicks.length < 10 ? 'block' : 'none';
   if (myPicks.length === 0) {
     summary.style.display = 'none';
@@ -602,19 +633,19 @@ function renderHistory(competitions) {
     var c = competitions[i];
     html += '<div class="history-item"><div><div style="font-weight:600;">' + c.name + '</div><div style="font-size:12px;color:var(--gray);">' + formatDate(c.lock_date) + ' - ' + formatDate(c.end_date) + '</div></div>';
     html += '<div style="text-align:center;"><div style="font-size:11px;color:var(--gray);">Players</div><div style="font-weight:600;">' + (c.player_count || 0) + '</div></div>';
-    html += '<div style="text-align:right;"><div style="font-size:11px;color:var(--gray);">Total Picks</div><div style="font-weight:600;">' + (c.total_picks || 0) + '</div></div></div>';
+    html += '<div style="text-align:right;"><div style="font-size:11px;color:var(--gray);">Winner</div><div style="font-weight:600;">' + (c.winner ? c.winner.display_name + ' <span class="' + (c.winner.avg_return >= 0 ? 'positive' : 'negative') + '">' + (c.winner.avg_return >= 0 ? '+' : '') + c.winner.avg_return.toFixed(2) + '%</span>' : '--') + '</div></div></div>';
   }
   list.innerHTML = html;
 }
 
 function addPick() {
-  if (!activeCompetition) { showToast('No active competition', true); return; }
+  if (!pickCompetition || pickCompetition.status !== 'drafting') { showToast('Drafting is closed', true); return; }
   if (myPicks.length >= 10) { showToast('Maximum 10 picks!', true); return; }
   var symbol = document.getElementById('tickerSearch').value.toUpperCase().trim();
   var type = document.getElementById('pickType').value;
   var name = document.getElementById('pickName').value.trim() || symbol;
   if (!symbol) { showToast('Enter a ticker symbol', true); return; }
-  api('POST', '/picks', { symbol: symbol, name: name, type: type, competition_id: activeCompetition.id }).then(function(data) {
+  api('POST', '/picks', { symbol: symbol, name: name, type: type, competition_id: pickCompetition.id }).then(function(data) {
     myPicks.push(data.pick); renderPicks(); loadLeaderboard();
     document.getElementById('tickerSearch').value = ''; document.getElementById('pickName').value = '';
     showToast('Added ' + symbol + ' to your portfolio!');

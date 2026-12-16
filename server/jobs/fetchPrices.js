@@ -76,7 +76,7 @@ async function fetchPrices() {
 
   // Get ALL unique symbols from both picks and league_picks
   var mainSymbols = db.prepare(
-    "SELECT DISTINCT symbol, type FROM picks WHERE entry_price > 0"
+    "SELECT DISTINCT symbol, type FROM picks WHERE competition_id IN (SELECT id FROM competitions WHERE status != 'ended')"
   ).all();
 
   var leagueSymbols = db.prepare(
@@ -100,11 +100,13 @@ async function fetchPrices() {
       var price = await getPrice(sym, typ);
 
       // Update BOTH tables with one price fetch
-      db.prepare('UPDATE picks SET current_price = ?, return_pct = ROUND(((? - entry_price) / entry_price) * 100, 2) WHERE symbol = ? AND entry_price > 0').run(price, price, sym);
+      // Only live competitions: ended quarters keep their final results
+      var LIVE = " AND competition_id IN (SELECT id FROM competitions WHERE status != 'ended')";
+      db.prepare('UPDATE picks SET current_price = ?, return_pct = ROUND(((? - entry_price) / entry_price) * 100, 2) WHERE symbol = ? AND entry_price > 0' + LIVE).run(price, price, sym);
       db.prepare('UPDATE league_picks SET current_price = ?, return_pct = ROUND(((? - entry_price) / entry_price) * 100, 2) WHERE symbol = ? AND entry_price > 0').run(price, price, sym);
 
       // Also fill pending picks (entry_price = 0)
-      db.prepare('UPDATE picks SET entry_price = ?, current_price = ? WHERE symbol = ? AND (entry_price = 0 OR entry_price IS NULL)').run(price, price, sym);
+      db.prepare('UPDATE picks SET entry_price = ?, current_price = ? WHERE symbol = ? AND (entry_price = 0 OR entry_price IS NULL)' + LIVE).run(price, price, sym);
       db.prepare('UPDATE league_picks SET entry_price = ?, current_price = ? WHERE symbol = ? AND (entry_price = 0 OR entry_price IS NULL)').run(price, price, sym);
 
       db.prepare('INSERT INTO price_history (symbol, price) VALUES (?, ?)').run(sym, price);
@@ -128,4 +130,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { fetchPrices };
+module.exports = { fetchPrices, getPrice };

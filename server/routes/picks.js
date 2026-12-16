@@ -88,10 +88,12 @@ function isMarketOpen() {
   return day >= 1 && day <= 5 && ((hour > 9 || (hour === 9 && min >= 30)) && hour < 16);
 }
 
-// GET /api/picks
+// GET /api/picks?competition_id=  (defaults to the quarter currently open for picks)
 router.get('/', auth, function(req, res) {
   try {
-    var comp = db.prepare("SELECT * FROM competitions WHERE status IN ('drafting', 'active') ORDER BY id DESC LIMIT 1").get();
+    var comp = req.query.competition_id
+      ? db.prepare('SELECT * FROM competitions WHERE id = ?').get(req.query.competition_id)
+      : db.prepare("SELECT * FROM competitions WHERE status IN ('drafting', 'active') ORDER BY CASE status WHEN 'drafting' THEN 0 ELSE 1 END, lock_date ASC LIMIT 1").get();
     if (!comp) return res.json({ picks: [], competition: null });
     var picks = db.prepare('SELECT * FROM picks WHERE user_id = ? AND competition_id = ? ORDER BY id DESC').all(req.user.id, comp.id);
     res.json({ picks: picks, competition: comp });
@@ -110,8 +112,9 @@ router.post('/', auth, async function(req, res) {
 
     if (!symbol) return res.status(400).json({ error: 'Symbol required' });
 
-    var comp = db.prepare("SELECT * FROM competitions WHERE status IN ('drafting', 'active') ORDER BY id DESC LIMIT 1").get();
-    if (!comp) return res.status(400).json({ error: 'No active competition' });
+    // Picks can only be added while a quarter is drafting
+    var comp = db.prepare("SELECT * FROM competitions WHERE status = 'drafting' ORDER BY lock_date ASC LIMIT 1").get();
+    if (!comp) return res.status(400).json({ error: 'Drafting is closed. Picks open 1 month before the next quarter starts.' });
 
     var existing = db.prepare('SELECT COUNT(*) as cnt FROM picks WHERE user_id = ? AND competition_id = ?').get(req.user.id, comp.id);
     if (existing.cnt >= 10) return res.status(400).json({ error: 'Max picks reached (10)' });
@@ -146,6 +149,8 @@ router.delete('/:id', auth, function(req, res) {
   try {
     var pick = db.prepare('SELECT * FROM picks WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
     if (!pick) return res.status(404).json({ error: 'Pick not found' });
+    var pc = db.prepare('SELECT status FROM competitions WHERE id = ?').get(pick.competition_id);
+    if (!pc || pc.status !== 'drafting') return res.status(400).json({ error: 'Picks are locked for this quarter' });
     db.prepare('DELETE FROM picks WHERE id = ? AND user_id = ?').run(req.params.id, req.user.id);
     res.json({ success: true });
   } catch (err) {
@@ -157,7 +162,7 @@ router.delete('/:id', auth, function(req, res) {
 // GET /api/picks/leaderboard
 router.get('/leaderboard', function(req, res) {
   try {
-    var comp = db.prepare("SELECT * FROM competitions WHERE status IN ('drafting', 'active') ORDER BY id DESC LIMIT 1").get();
+    var comp = db.prepare("SELECT * FROM competitions WHERE status IN ('drafting', 'active') ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END, lock_date ASC LIMIT 1").get();
     if (!comp) return res.json({ leaderboard: [], competition: null });
 
     var rows = db.prepare("SELECT u.username, u.display_name, u.id as user_id, COUNT(p.id) as pick_count, ROUND(AVG(p.return_pct), 2) as avg_return FROM users u JOIN picks p ON p.user_id = u.id AND p.competition_id = ? WHERE p.entry_price > 0 GROUP BY u.id ORDER BY avg_return DESC").all(comp.id);
