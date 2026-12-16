@@ -33,14 +33,16 @@ function toSymbol(ticker) {
 
 function getJson(url) {
   return new Promise(function(resolve, reject) {
-    https.get(url, { headers: { 'User-Agent': 'NoBullPicks/1.0', 'Accept': 'application/json' } }, function(res) {
+    var req = https.get(url, { timeout: 15000, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; NoBullPicks/1.0)', 'Accept': 'application/json' } }, function(res) {
       var data = '';
       res.on('data', function(c) { data += c; });
       res.on('end', function() {
         if (res.statusCode !== 200) return reject(new Error('HTTP ' + res.statusCode + ' from ' + url.split('?')[0]));
         try { resolve(JSON.parse(data)); } catch (e) { reject(new Error('Bad JSON from ' + url.split('?')[0])); }
       });
-    }).on('error', reject);
+    });
+    req.on('timeout', function() { req.destroy(new Error('Timed out: ' + url.split('?')[0])); });
+    req.on('error', reject);
   });
 }
 
