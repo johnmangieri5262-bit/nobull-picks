@@ -1,7 +1,10 @@
 // middleware/auth.js — JWT authentication middleware
 const jwt = require('jsonwebtoken');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-me';
+// Never fall back to a known string: anyone could forge admin logins with it.
+// Without JWT_SECRET set in Railway, a random secret is used and everyone is logged out on each restart.
+const JWT_SECRET = process.env.JWT_SECRET || require('crypto').randomBytes(48).toString('hex');
+if (!process.env.JWT_SECRET) console.warn('Security: JWT_SECRET is not set; using a random secret (users are logged out on restart).');
 
 function generateToken(user) {
   return jwt.sign(

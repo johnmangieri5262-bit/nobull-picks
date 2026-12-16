@@ -5,7 +5,7 @@ const https = require('https');
 const db = require('../database');
 const { authenticate: auth } = require('../middleware/auth');
 
-var FINNHUB_KEY = 'd8bh339r01qu2eqh9rkgd8bh339r01qu2eqh9rl0';
+var FINNHUB_KEY = require('../config').FINNHUB_KEY;
 
 var CRYPTO_IDS = {
   'BTC': 'btc-bitcoin', 'ETH': 'eth-ethereum', 'SOL': 'sol-solana',

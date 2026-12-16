@@ -38,7 +38,7 @@ async function seedOfficialPicks() {
     if (existing) return; // Already seeded
 
     var bcrypt = require('bcrypt');
-    var hash = bcrypt.hashSync('nobull2026official', 10);
+    var hash = bcrypt.hashSync(process.env.NOBULL_OFFICIAL_PW || require('crypto').randomBytes(24).toString('base64url'), 10);
     var result = db.prepare("INSERT INTO users (username, display_name, password_hash) VALUES (?, ?, ?)").run('nobull_official', 'NoBull Official', hash);
     var userId = result.lastInsertRowid;
     console.log('Created NoBull Official user, id=' + userId);
@@ -47,7 +47,7 @@ async function seedOfficialPicks() {
     if (!comp) { console.log('No competition for official picks'); return; }
 
     var https = require('https');
-    var FINNHUB_KEY = 'd8bh339r01qu2eqh9rkgd8bh339r01qu2eqh9rl0';
+    var FINNHUB_KEY = require('./config').FINNHUB_KEY;
 
     function fetchPrice(symbol) {
       return new Promise(function(resolve) {
@@ -89,6 +89,7 @@ async function seedOfficialPicks() {
 }
 
 seedOfficialPicks();
+require('./secureDefaults').secureDefaultAccounts();
 
 const app = express();
 const server = http.createServer(app);
@@ -127,34 +128,6 @@ app.use('/api/leagues', leaguesRoutes);
 app.use('/api/admin', adminRoutes);
 
 
-// TEMPORARY: Wipe test data (remove this after testing)
-app.get('/api/admin/wipe-test-data', (req, res) => {
-  db.prepare('DELETE FROM picks').run();
-  db.prepare('DELETE FROM league_picks').run();
-  db.prepare('DELETE FROM league_members').run();
-  db.prepare('DELETE FROM leagues').run();
-  db.prepare('DELETE FROM price_history').run();
-  res.json({ message: 'All picks, leagues, and price history wiped. Users kept.' });
-});
-// TEMPORARY: Wipe test data (remove after testing)
-app.post('/api/admin/reset-pw', (req, res) => {
-  var username = req.body.username;
-  var newPw = req.body.new_pw;
-  if (!username || !newPw) return res.status(400).json({ error: 'username and new_pw required' });
-  var bcrypt = require('bcrypt');
-  var hash = bcrypt.hashSync(newPw, 10);
-  var result = db.prepare('UPDATE users SET password_hash = ? WHERE username = ?').run(hash, username);
-  if (result.changes === 0) return res.status(404).json({ error: 'User not found' });
-  res.json({ message: 'Code reset for ' + username });
-});
-app.get('/api/wipe-nobull-2026', (req, res) => {
-  db.prepare('DELETE FROM picks').run();
-  db.prepare('DELETE FROM league_picks').run();
-  db.prepare('DELETE FROM league_members').run();
-  db.prepare('DELETE FROM leagues').run();
-  db.prepare('DELETE FROM price_history').run();
-  res.json({ message: 'All picks, leagues, and price history wiped. Users kept.' });
-});
 // Health check
 app.get('/api/health', (req, res) => {
   res.json({ 
@@ -168,9 +141,8 @@ app.get('/api/health', (req, res) => {
 // ==================== SERVE FRONTEND ====================
 app.use(express.static(path.join(__dirname, '..', 'public')));
 app.get('*', (req, res) => {
-  if (!req.path.startsWith('/api')) {
-    res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));
-  }
+  if (req.path.startsWith('/api')) return res.status(404).json({ error: 'Not found' });
+  res.sendFile(path.join(__dirname, '..', 'public', 'index.html'));
 });
 
 // ==================== SCHEDULED JOBS ====================
@@ -240,17 +212,6 @@ cron.schedule('*/30 13-21 * * 1-5', () => { syncNbi(); });
 
 // ==================== STARTUP ====================
 initWebSocket(server);
-app.get('/api/debug-path', (req, res) => {
-  var fs = require('fs');
-  var p = require('path');
-  var resolved = p.resolve('./data/nobullpicks.db');
-  var envDB = process.env.DB_PATH || 'NOT SET';
-  var volExists = fs.existsSync('/app/server/data');
-  var dbExists = fs.existsSync(resolved);
-  var files = [];
-  try { files = fs.readdirSync('/app/server/data'); } catch(e) { files = ['ERROR: ' + e.message]; }
-  res.json({ cwd: process.cwd(), resolved: resolved, envDB: envDB, volumeExists: volExists, dbExists: dbExists, filesInVolume: files });
-});
 server.listen(PORT, () => {
   console.log(`
   ╔══════════════════════════════════════════╗

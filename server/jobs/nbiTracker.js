@@ -8,7 +8,7 @@
 const https = require('https');
 const db = require('../database');
 
-var FINNHUB_KEY = 'd8bh339r01qu2eqh9rkgd8bh339r01qu2eqh9rl0';
+var FINNHUB_KEY = require('../config').FINNHUB_KEY;
 var ALLOCATIONS_URL = process.env.NBI_ALLOCATIONS_URL || 'https://nobulleconomics.com/wp-json/nobull/v1/nbi-allocations';
 var STARTING_VALUE = 100;
 
