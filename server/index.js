@@ -17,6 +17,7 @@ const leaguesRoutes = require('./routes/leagues');
 const adminRoutes = require('./routes/admin');
 const { initWebSocket, broadcastLeaderboard, broadcastPriceUpdate, broadcastStatusChange, getStats } = require('./websocket');
 const { fetchPrices } = require('./jobs/fetchPrices');
+const { syncNbi } = require('./jobs/nbiTracker');
 
 // ==================== AUTO-SEED ====================
 // Ensure Q3 2026 competition exists on every startup
@@ -120,7 +121,8 @@ app.use('/api/auth/', authLimiter);
 app.use('/api/auth', authRoutes);
 app.use('/api/competitions', competitionsRoutes);
 app.use('/api/picks', picksRoutes);
-app.use('/api/official', require('./routes/official'));
+app.use('/api/official', require('./routes/official')); // kept, no longer shown on the site
+app.use('/api/nbi', require('./routes/nbi'));
 app.use('/api/leagues', leaguesRoutes);
 app.use('/api/admin', adminRoutes);
 
@@ -211,6 +213,7 @@ function updateCompetitionStatuses() {
 cron.schedule('0 * * * *', () => {
   console.log('Running competition status check...');
   updateCompetitionStatuses();
+  syncNbi();
 });
 
 // Fetch prices on a schedule
@@ -231,6 +234,9 @@ cron.schedule('*/15 * * * 0,6', () => {
   }).catch(err => console.error('Weekend price fetch failed:', err.message));
 
 });
+
+// NBI $100 tracker: check for a new weekly allocation every 30 min on weekdays during market hours (UTC)
+cron.schedule('*/30 13-21 * * 1-5', () => { syncNbi(); });
 
 // ==================== STARTUP ====================
 initWebSocket(server);

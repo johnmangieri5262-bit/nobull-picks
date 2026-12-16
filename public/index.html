@@ -152,7 +152,8 @@
 </header>
 
 <nav class="nav" id="mainNav">
-  <div class="nav-tab active" data-page="official">NoBull Picks</div>
+  <div class="nav-tab active" data-page="nbi">NoBull Index $100</div>
+  <div class="nav-tab" data-page="official" style="display:none;">NoBull Picks</div>
   <div class="nav-tab" data-page="dashboard">NoBull Official Competition</div>
   <div class="nav-tab" data-page="picks">My Picks</div>
   <div class="nav-tab" data-page="leagues">Leagues</div>
@@ -182,8 +183,33 @@
 </div>
 
 <main class="main" id="mainContent">
-  <!-- NOBULL OFFICIAL PICKS -->
-  <div class="page active" id="page-official">
+  <!-- NOBULL INDEX $100 TRACKER -->
+  <div class="page active" id="page-nbi">
+    <div class="status-banner" style="border-color:var(--red);margin-bottom:24px;">
+      <div class="status-info">
+        <h2 style="color:var(--red);">NoBull Index: $100 Tracker</h2>
+        <p>What $100 put into the weekly <a href="https://nobulleconomics.com/nobull-index-allocations-calculator/" target="_blank" rel="noopener" style="color:var(--white);">NoBull Index allocations</a> would be worth today, rebalanced every week.</p>
+        <span class="status-badge active" id="nbiWeek">Loading…</span>
+      </div>
+      <div class="countdown">
+        <div class="days" id="nbiValue">--</div>
+        <div class="label" id="nbiValueLabel">Portfolio Value</div>
+      </div>
+    </div>
+    <div class="portfolio-summary" id="nbiSummary" style="display:none;"></div>
+    <div class="card">
+      <div class="card-title">Current Holdings</div>
+      <div id="nbiHoldings" style="overflow-x:auto;"><div class="loading">Loading NoBull Index portfolio</div></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Weekly History</div>
+      <div id="nbiHistory" style="overflow-x:auto;"></div>
+    </div>
+    <p style="font-size:11px;color:var(--gray-dark);">Hypothetical, for informational purposes only. Assumes fractional shares, no fees or taxes, and rebalancing at the price when each new week's allocation is picked up. Not investment advice.</p>
+  </div>
+
+  <!-- NOBULL OFFICIAL PICKS (kept, hidden) -->
+  <div class="page" id="page-official" style="display:none;">
     <div class="status-banner" style="border-color:var(--red);margin-bottom:24px;">
       <div class="status-info">
         <h2 style="color:var(--red);">NoBull Official Picks</h2>
@@ -390,7 +416,8 @@ function showApp() {
 }
 
 function loadDashboard() {
-  loadOfficialPicks();
+  loadNbi();
+  // loadOfficialPicks(); // old official picks — kept but not displayed
   loadMyLeagues();
   loadCompetition();
   loadLeaderboard();
@@ -762,6 +789,54 @@ function addLeaguePick() {
   var name = window._leaguePickName || input; var type = window._leaguePickType || 'stock';
   window._leaguePickName = null; window._leaguePickType = null;
   api('POST', '/leagues/' + activeLeague + '/picks', { symbol: input, name: name, type: type }).then(function(data) { showToast(data.pick.symbol + ' added at $' + data.pick.entry_price.toFixed(2)); document.getElementById('leagueTickerSearch').value = ''; loadLeaguePicks(activeLeague); }).catch(function(err) { showToast(err.message, true); });
+}
+
+// ==================== NOBULL INDEX $100 TRACKER ====================
+function fmtMoney(v) { return '$' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function fmtPct(v) { return (v >= 0 ? '+' : '') + v.toFixed(2) + '%'; }
+function pctClass(v) { return v >= 0 ? 'positive' : 'negative'; }
+function fmtDate(d) { var p = String(d).split('-'); return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); }
+function loadNbi() {
+  api('GET', '/nbi').then(renderNbi).catch(function() {
+    document.getElementById('nbiHoldings').innerHTML = '<div class="empty-state">Could not load the NoBull Index portfolio</div>';
+  });
+}
+function renderNbi(d) {
+  if (!d.started) {
+    document.getElementById('nbiWeek').textContent = 'Starting soon';
+    document.getElementById('nbiValue').textContent = fmtMoney(d.starting_value);
+    document.getElementById('nbiHoldings').innerHTML = '<div class="empty-state">The $100 portfolio will be bought at the next price check during market hours.</div>';
+    return;
+  }
+  document.getElementById('nbiWeek').textContent = 'Allocation for week of ' + fmtDate(d.week_of);
+  var v = document.getElementById('nbiValue');
+  v.textContent = fmtMoney(d.value); v.className = 'days ' + pctClass(d.total_return_pct);
+  document.getElementById('nbiValueLabel').textContent = 'Value of $' + d.starting_value + ' since ' + fmtDate(d.inception_date);
+  var s = document.getElementById('nbiSummary'); s.style.display = 'grid';
+  s.innerHTML =
+    '<div class="portfolio-stat"><div class="val ' + pctClass(d.total_return_pct) + '">' + fmtPct(d.total_return_pct) + '</div><div class="lbl">Total Return</div></div>' +
+    '<div class="portfolio-stat"><div class="val ' + pctClass(d.week_return_pct) + '">' + fmtPct(d.week_return_pct) + '</div><div class="lbl">This Week</div></div>' +
+    '<div class="portfolio-stat"><div class="val" style="color:var(--white);">' + d.holdings.length + '</div><div class="lbl">Holdings</div></div>' +
+    '<div class="portfolio-stat"><div class="val" style="color:var(--white);">' + d.history.length + '</div><div class="lbl">Weeks Tracked</div></div>';
+  var h = '<table><thead><tr><th>Ticker</th><th>Bucket</th><th>Weight</th><th>Entry</th><th>Current</th><th>Value</th><th>Return</th></tr></thead><tbody>';
+  d.holdings.forEach(function(x) {
+    h += '<tr><td><span class="mono">' + x.symbol + '</span><div class="pick-name">' + x.company + '</div></td>' +
+      '<td style="color:var(--gray);font-size:12px;">' + x.bucket + '</td>' +
+      '<td class="mono">' + x.weight.toFixed(1) + '%</td>' +
+      '<td class="mono">' + fmtMoney(x.entry_price) + '</td>' +
+      '<td class="mono">' + fmtMoney(x.current_price) + (x.price_live ? '' : ' <span title="Live quote unavailable" style="color:var(--yellow);">*</span>') + '</td>' +
+      '<td class="mono">' + fmtMoney(x.value) + '</td>' +
+      '<td class="mono ' + pctClass(x.return_pct) + '">' + fmtPct(x.return_pct) + '</td></tr>';
+  });
+  if (d.cash > 0.005) h += '<tr><td><span class="mono">CASH</span></td><td></td><td></td><td></td><td></td><td class="mono">' + fmtMoney(d.cash) + '</td><td></td></tr>';
+  document.getElementById('nbiHoldings').innerHTML = h + '</tbody></table>';
+  var t = '<table><thead><tr><th>Week Of</th><th>Start Value</th><th>End Value</th><th>Week Return</th></tr></thead><tbody>';
+  d.history.slice().reverse().forEach(function(w) {
+    t += '<tr><td>' + fmtDate(w.effective_date) + (w.current ? ' <span style="color:var(--green);font-size:11px;">(live)</span>' : '') + '</td>' +
+      '<td class="mono">' + fmtMoney(w.start_value) + '</td><td class="mono">' + fmtMoney(w.end_value) + '</td>' +
+      '<td class="mono ' + pctClass(w.week_return_pct) + '">' + fmtPct(w.week_return_pct) + '</td></tr>';
+  });
+  document.getElementById('nbiHistory').innerHTML = t + '</tbody></table>';
 }
 
 // ==================== NOBULL OFFICIAL PICKS ====================
