@@ -185,7 +185,6 @@ function updateCompetitionStatuses() {
 cron.schedule('0 * * * *', () => {
   console.log('Running competition status check...');
   updateCompetitionStatuses();
-  syncNbi();
 });
 
 // Fetch prices on a schedule
@@ -221,6 +220,7 @@ server.listen(PORT, () => {
   `);
   
   updateCompetitionStatuses();
+  syncNbi();
 });
 
 module.exports = app;
