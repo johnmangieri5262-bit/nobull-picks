@@ -153,18 +153,12 @@
 
 <nav class="nav" id="mainNav">
   <div class="nav-tab active" data-page="nbi">NoBull Index $100</div>
-  <div class="nav-tab" data-page="official" style="display:none;">NoBull Picks</div>
-  <div class="nav-tab" data-page="dashboard">NoBull Official Competition</div>
-  <div class="nav-tab" data-page="picks">My Picks</div>
-  <div class="nav-tab" data-page="leagues">Leagues</div>
-  <div class="nav-tab" data-page="history">History</div>
-  <div class="nav-tab" data-page="rules">Rules</div>
 </nav>
 
 <div class="auth-page" id="authPage">
   <div class="auth-card">
     <h2>NoBull <span style="color:var(--red);">Picks</span></h2>
-    <p class="subtitle">Fantasy stock picking competition. Pick 3-10 investments each quarter and compete for the best returns.</p>
+    <p class="subtitle">Follow what $100 in the NoBull Index has done over time: returns against the S&amp;P 500 and the business it owns.</p>
     <div id="loginForm">
       <div class="form-group"><label>Email</label><input type="email" id="loginUsername" placeholder="Your email address"></div>
       <div class="form-group"><label>Code</label><input type="password" id="loginPw" placeholder="Your code"></div>
@@ -198,6 +192,28 @@
     </div>
     <div class="portfolio-summary" id="nbiSummary" style="display:none;"></div>
     <div class="card">
+      <div class="card-title">Growth of $100 <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--gray-dark);" id="perfChartNote"></span></div>
+      <div id="perfChart"><div class="loading">Loading performance</div></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Returns vs S&amp;P 500</div>
+      <div id="perfReturns" style="overflow-x:auto;"></div>
+      <p id="perfLongTerm" style="font-size:12px;color:var(--gray);margin-top:12px;"></p>
+    </div>
+    <div class="card">
+      <div class="card-title">What your $100 owns <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--gray-dark);">(your share of the companies&#39; business, per year)</span></div>
+      <div id="perfOwners"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Risk &amp; Consistency</div>
+      <div id="perfRisk"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">What Drove the Return <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--gray-dark);">(since inception)</span></div>
+      <div id="perfSegments" style="margin-bottom:16px;"></div>
+      <div id="perfContrib" style="overflow-x:auto;"></div>
+    </div>
+    <div class="card">
       <div class="card-title">Current Holdings</div>
       <div id="nbiHoldings" style="overflow-x:auto;"><div class="loading">Loading NoBull Index portfolio</div></div>
     </div>
@@ -205,7 +221,7 @@
       <div class="card-title">Weekly History</div>
       <div id="nbiHistory" style="overflow-x:auto;"></div>
     </div>
-    <p style="font-size:11px;color:var(--gray-dark);">Hypothetical, for informational purposes only. Assumes fractional shares, no fees or taxes, and rebalancing at the price when each new week's allocation is picked up. Not investment advice.</p>
+    <p style="font-size:11px;color:var(--gray-dark);">Hypothetical, for informational purposes only. Assumes fractional shares, no fees or taxes, and rebalancing at the price when each new week&#39;s allocation is entered. Daily values are recorded after each market close; the S&amp;P 500 comparison uses SPY from the first recorded day. Company figures are trailing-twelve-month data from Finnhub and exclude ETFs. Not investment advice.</p>
   </div>
 
   <!-- NOBULL OFFICIAL PICKS (kept, hidden) -->
@@ -420,14 +436,9 @@ function showApp() {
 }
 
 function loadDashboard() {
+  // Competitions, picks and leagues are retired; the site tracks the NoBull Index $100 portfolio.
   loadNbi();
-  // loadOfficialPicks(); // old official picks — kept but not displayed
-  loadMyLeagues();
-  loadCompetition();
-  loadLeaderboard();
-  loadMyPicks();
-  loadHistory();
-  setTimeout(connectWebSocket, 1000);
+  loadPerformance();
 }
 
 function loadCompetition() {
@@ -868,6 +879,109 @@ function renderNbi(d) {
       '<td class="mono ' + pctClass(w.week_return_pct) + '">' + fmtPct(w.week_return_pct) + '</td></tr>';
   });
   document.getElementById('nbiHistory').innerHTML = t + '</tbody></table>';
+}
+
+// ==================== NBI LONG-TERM PERFORMANCE ====================
+function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function pctOrDash(v) { return v == null ? '<span style="color:var(--gray-dark);">--</span>' : '<span class="' + pctClass(v) + '">' + fmtPct(v) + '</span>'; }
+function bigMoney(v) {
+  if (v == null) return '--';
+  var a = Math.abs(v), sign = v < 0 ? '-' : '';
+  return sign + '$' + a.toFixed(2);
+}
+function loadPerformance() {
+  api('GET', '/nbi/performance').then(renderPerformance).catch(function() {
+    document.getElementById('perfChart').innerHTML = '<div class="empty-state">Could not load performance</div>';
+  });
+}
+function renderPerformance(d) {
+  if (!d.started) { document.getElementById('perfChart').innerHTML = '<div class="empty-state">Performance starts once the first week is entered.</div>'; return; }
+  renderPerfChart(d);
+  // Returns table
+  var r = d.returns;
+  var rows = [['1 Week', r.w1], ['1 Month', r.m1], ['3 Months', r.m3], ['Year to Date', r.ytd], ['1 Year', r.y1], ['Since Start (' + fmtDate(r.since_inception.from) + ')', r.since_inception]];
+  var h = '<table><thead><tr><th>Period</th><th>NoBull Index</th><th>S&amp;P 500</th><th>Difference</th></tr></thead><tbody>';
+  rows.forEach(function(row) {
+    var x = row[1];
+    if (!x) { h += '<tr><td>' + row[0] + '</td><td colspan="3" style="color:var(--gray-dark);">Not enough history yet</td></tr>'; return; }
+    var diff = (x.nbi != null && x.spy != null) ? x.nbi - x.spy : null;
+    h += '<tr><td>' + row[0] + '</td><td class="mono">' + pctOrDash(x.nbi) + '</td><td class="mono">' + pctOrDash(x.spy) + '</td><td class="mono">' + pctOrDash(diff) + '</td></tr>';
+  });
+  if (r.annualized) h += '<tr><td>Annualized</td><td class="mono">' + pctOrDash(r.annualized.nbi) + '</td><td></td><td></td></tr>';
+  document.getElementById('perfReturns').innerHTML = h + '</tbody></table>';
+  var wk = d.weeks.total ? d.weeks.up + ' of ' + d.weeks.total + ' completed weeks were up. ' : '';
+  document.getElementById('perfLongTerm').textContent = wk + 'Short periods are mostly noise: judge the strategy over years, not weeks. Annualized return appears after one full year.';
+
+  // Owner's view
+  var o = d.owners_view;
+  var cov = o.coverage_pct ? ' Based on ' + o.coverage_pct.toFixed(0) + '% of the portfolio (ETFs like silver have no company financials).' : '';
+  if (!o.coverage_pct) {
+    document.getElementById('perfOwners').innerHTML = '<div class="empty-state">Company financials are loading. They refresh once a day.</div>';
+  } else {
+    document.getElementById('perfOwners').innerHTML =
+      '<div class="portfolio-summary" style="margin-bottom:10px;">' +
+      '<div class="portfolio-stat"><div class="val" style="color:var(--white);">' + bigMoney(o.revenue) + '</div><div class="lbl">Revenue owned</div></div>' +
+      '<div class="portfolio-stat"><div class="val ' + (o.earnings >= 0 ? 'positive' : 'negative') + '">' + bigMoney(o.earnings) + '</div><div class="lbl">Earnings owned</div></div>' +
+      '<div class="portfolio-stat"><div class="val" style="color:var(--white);">' + bigMoney(o.dividends) + '</div><div class="lbl">Dividends / yr</div></div>' +
+      '<div class="portfolio-stat"><div class="val">' + pctOrDash(o.rev_growth_pct) + '</div><div class="lbl">Revenue growth (1 yr)</div></div>' +
+      '<div class="portfolio-stat"><div class="val">' + pctOrDash(o.rev_growth_5y_pct) + '</div><div class="lbl">Revenue growth (5 yr avg)</div></div>' +
+      '<div class="portfolio-stat"><div class="val" style="color:var(--white);">' + (o.net_margin_pct != null ? o.net_margin_pct.toFixed(1) + '%' : '--') + '</div><div class="lbl">Net margin</div></div>' +
+      '<div class="portfolio-stat"><div class="val" style="color:var(--white);">' + (o.roe_pct != null ? o.roe_pct.toFixed(1) + '%' : '--') + '</div><div class="lbl">Return on equity</div></div>' +
+      '<div class="portfolio-stat"><div class="val" style="color:var(--white);">' + (o.pe ? o.pe.toFixed(1) + 'x' : '--') + '</div><div class="lbl">Portfolio P/E</div></div>' +
+      '</div><p style="font-size:12px;color:var(--gray);">If the businesses keep growing their revenue and earnings, the share price tends to follow over the long run.' + esc(cov) + '</p>';
+  }
+
+  // Risk
+  var k = d.risk, need = function(n) { return '<span style="color:var(--gray-dark);font-size:12px;">needs ' + Math.max(0, n - k.days) + ' more trading days</span>'; };
+  document.getElementById('perfRisk').innerHTML = '<table><thead><tr><th>Measure</th><th>NoBull Index</th><th>S&amp;P 500</th><th>What it means</th></tr></thead><tbody>' +
+    '<tr><td>Max drawdown</td><td class="mono">' + pctOrDash(k.max_drawdown_pct) + '</td><td class="mono">' + pctOrDash(k.spy_max_drawdown_pct) + '</td><td style="color:var(--gray);font-size:12px;">Biggest drop from a high. Every long-term investor lives through these.</td></tr>' +
+    '<tr><td>Volatility (yearly)</td><td class="mono">' + (k.volatility_pct != null ? k.volatility_pct.toFixed(1) + '%' : need(k.min_days_vol)) + '</td><td class="mono">' + (k.spy_volatility_pct != null ? k.spy_volatility_pct.toFixed(1) + '%' : '') + '</td><td style="color:var(--gray);font-size:12px;">How much the value swings day to day.</td></tr>' +
+    '<tr><td>Sharpe ratio</td><td class="mono">' + (k.sharpe != null ? k.sharpe.toFixed(2) : need(k.min_days_vol)) + '</td><td></td><td style="color:var(--gray);font-size:12px;">Return per unit of risk (cash rate not deducted). Higher is better.</td></tr>' +
+    '<tr><td>Beta</td><td class="mono">' + (k.beta != null ? k.beta.toFixed(2) : need(k.min_days_beta)) + '</td><td class="mono">1.00</td><td style="color:var(--gray);font-size:12px;">1.0 moves with the market; below 1 is calmer.</td></tr>' +
+    '<tr><td>Up days</td><td class="mono">' + (k.up_days_pct != null ? k.up_days_pct.toFixed(0) + '%' : '--') + '</td><td></td><td style="color:var(--gray);font-size:12px;">Share of trading days that ended higher.</td></tr>' +
+    '</tbody></table>';
+
+  // Contributions
+  var segs = d.segments.slice().sort(function(a, b) { return b.pnl - a.pnl; });
+  document.getElementById('perfSegments').innerHTML = '<div class="portfolio-summary" style="margin-bottom:0;">' + segs.map(function(sg) {
+    return '<div class="portfolio-stat"><div class="val ' + pctClass(sg.pnl) + '">' + (sg.pnl >= 0 ? '+' : '') + sg.pnl.toFixed(2) + ' pts</div><div class="lbl">' + esc(sg.name) + (sg.weight ? ' &middot; ' + sg.weight.toFixed(0) + '% now' : '') + '</div></div>';
+  }).join('') + '</div>';
+  var c = '<table><thead><tr><th>Holding</th><th>Contribution</th><th>Status</th></tr></thead><tbody>';
+  d.contributions.forEach(function(x) {
+    c += '<tr><td><span class="mono">' + esc(x.symbol) + '</span><div class="pick-name">' + esc(x.company) + '</div></td>' +
+      '<td class="mono ' + pctClass(x.pnl) + '">' + (x.pnl >= 0 ? '+' : '') + x.pnl.toFixed(2) + ' pts <span style="color:var(--gray-dark);font-size:11px;">(' + bigMoney(x.pnl) + ')</span></td>' +
+      '<td style="color:var(--gray);font-size:12px;">' + (x.held ? 'Held &middot; ' + (x.weight || 0).toFixed(1) + '%' : 'Sold') + '</td></tr>';
+  });
+  document.getElementById('perfContrib').innerHTML = c + '</tbody></table><p style="font-size:11px;color:var(--gray-dark);margin-top:8px;">Points = percentage points of the total return (on a $100 start, 1 point = $1).</p>';
+}
+
+function renderPerfChart(d) {
+  var pts = d.series;
+  var note = document.getElementById('perfChartNote');
+  if (pts.length < 2) {
+    note.textContent = '';
+    document.getElementById('perfChart').innerHTML = '<div class="empty-state">The chart fills in as daily closing values are recorded (one point per trading day). Today: ' + fmtMoney(d.value) + '.</div>';
+    return;
+  }
+  note.textContent = '— vs the same money in the S&P 500 (SPY)';
+  var W = 760, H = 240, P = { l: 52, r: 12, t: 12, b: 28 };
+  var vals = []; pts.forEach(function(p) { vals.push(p.value); if (p.spy_value) vals.push(p.spy_value); });
+  var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), pad = (hi - lo) * 0.1 || 1; lo -= pad; hi += pad;
+  var x = function(i) { return P.l + i * (W - P.l - P.r) / (pts.length - 1); };
+  var y = function(v) { return P.t + (hi - v) * (H - P.t - P.b) / (hi - lo); };
+  var line = function(key) { return pts.map(function(p, i) { return (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p[key]).toFixed(1); }).join(' '); };
+  var grid = '', ticks = 4;
+  for (var g = 0; g <= ticks; g++) { var v = lo + (hi - lo) * g / ticks; grid += '<line x1="' + P.l + '" x2="' + (W - P.r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#2a2a2a"/><text x="' + (P.l - 6) + '" y="' + (y(v) + 4) + '" fill="#888" font-size="11" text-anchor="end">$' + v.toFixed(0) + '</text>'; }
+  var labels = '<text x="' + P.l + '" y="' + (H - 8) + '" fill="#888" font-size="11">' + fmtDate(pts[0].date) + '</text><text x="' + (W - P.r) + '" y="' + (H - 8) + '" fill="#888" font-size="11" text-anchor="end">' + fmtDate(pts[pts.length - 1].date) + '</text>';
+  var base = '<line x1="' + P.l + '" x2="' + (W - P.r) + '" y1="' + y(100) + '" y2="' + y(100) + '" stroke="#555" stroke-dasharray="4 4"/>';
+  var last = pts[pts.length - 1];
+  document.getElementById('perfChart').innerHTML =
+    '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;" role="img" aria-label="Growth of $100 in the NoBull Index compared with the S&amp;P 500">' + grid + (lo < 100 && hi > 100 ? base : '') +
+    '<path d="' + line('spy_value') + '" fill="none" stroke="#8a8f98" stroke-width="2"/>' +
+    '<path d="' + line('value') + '" fill="none" stroke="#c41e1e" stroke-width="2.5"/>' + labels + '</svg>' +
+    '<div style="display:flex;gap:18px;font-size:12px;margin-top:6px;color:var(--gray);">' +
+    '<span><span style="display:inline-block;width:12px;height:3px;background:#c41e1e;vertical-align:middle;"></span> NoBull Index ' + fmtMoney(last.value) + '</span>' +
+    '<span><span style="display:inline-block;width:12px;height:3px;background:#8a8f98;vertical-align:middle;"></span> S&amp;P 500 (SPY) ' + (last.spy_value ? fmtMoney(last.spy_value) : '--') + '</span></div>';
 }
 
 // ==================== NOBULL OFFICIAL PICKS ====================

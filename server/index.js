@@ -18,6 +18,11 @@ const adminRoutes = require('./routes/admin');
 const { initWebSocket, broadcastLeaderboard, broadcastPriceUpdate, broadcastStatusChange, getStats } = require('./websocket');
 const { fetchPrices, getPrice } = require('./jobs/fetchPrices');
 const { runQuarterCalendar } = require('./jobs/quarters');
+const nbiPerf = require('./jobs/nbiPerformance');
+
+// Competitions, picks and leagues are retired (data is kept in the database).
+// Set COMPETITIONS_ENABLED=true in Railway to switch them back on.
+const COMPETITIONS_ENABLED = process.env.COMPETITIONS_ENABLED === 'true';
 const { syncNbi } = require('./jobs/nbiTracker');
 
 // Auto-seed NoBull Official picks
@@ -77,7 +82,7 @@ async function seedOfficialPicks() {
   }
 }
 
-seedOfficialPicks();
+if (COMPETITIONS_ENABLED) seedOfficialPicks();
 require('./secureDefaults').secureDefaultAccounts();
 
 const app = express();
@@ -110,10 +115,12 @@ app.use('/api/auth/', authLimiter);
 // ==================== API ROUTES ====================
 app.use('/api/auth', authRoutes);
 app.use('/api/competitions', competitionsRoutes);
-app.use('/api/picks', picksRoutes);
-app.use('/api/official', require('./routes/official')); // kept, no longer shown on the site
 app.use('/api/nbi', require('./routes/nbi'));
-app.use('/api/leagues', leaguesRoutes);
+if (COMPETITIONS_ENABLED) {
+  app.use('/api/picks', picksRoutes);
+  app.use('/api/official', require('./routes/official'));
+  app.use('/api/leagues', leaguesRoutes);
+}
 app.use('/api/admin', adminRoutes);
 
 
@@ -140,33 +147,40 @@ function updateCompetitionStatuses() {
   return runQuarterCalendar(getPrice);
 }
 
-// Run status check every hour
-cron.schedule('0 * * * *', () => {
-  console.log('Running competition status check...');
-  updateCompetitionStatuses();
-});
+if (COMPETITIONS_ENABLED) {
+  // Run status check every hour
+  cron.schedule('0 * * * *', () => {
+    console.log('Running competition status check...');
+    updateCompetitionStatuses();
+  });
 
-// Fetch prices on a schedule
-const priceCron = process.env.PRICE_CRON || '*/5 13-21 * * 1-5';
-cron.schedule(priceCron, () => {
-  fetchPrices().then(() => {
-    const activeComps = db.prepare("SELECT id FROM competitions WHERE status = 'active'").all();
-    activeComps.forEach(c => broadcastLeaderboard(c.id));
-  }).catch(err => console.error('Price fetch failed:', err.message));
+  // Fetch prices on a schedule
+  const priceCron = process.env.PRICE_CRON || '*/5 13-21 * * 1-5';
+  cron.schedule(priceCron, () => {
+    fetchPrices().then(() => {
+      const activeComps = db.prepare("SELECT id FROM competitions WHERE status = 'active'").all();
+      activeComps.forEach(c => broadcastLeaderboard(c.id));
+    }).catch(err => console.error('Price fetch failed:', err.message));
 
-});
+  });
 
-// Crypto prices every 15 min on weekends
-cron.schedule('*/15 * * * 0,6', () => {
-  fetchPrices().then(() => {
-    const activeComps = db.prepare("SELECT id FROM competitions WHERE status = 'active'").all();
-    activeComps.forEach(c => broadcastLeaderboard(c.id));
-  }).catch(err => console.error('Weekend price fetch failed:', err.message));
+  // Crypto prices every 15 min on weekends
+  cron.schedule('*/15 * * * 0,6', () => {
+    fetchPrices().then(() => {
+      const activeComps = db.prepare("SELECT id FROM competitions WHERE status = 'active'").all();
+      activeComps.forEach(c => broadcastLeaderboard(c.id));
+    }).catch(err => console.error('Weekend price fetch failed:', err.message));
 
-});
+  });
+}
 
 // NBI $100 tracker: check for a new weekly allocation every 30 min on weekdays during market hours (UTC)
 cron.schedule('*/30 13-21 * * 1-5', () => { syncNbi(); });
+
+// NBI performance: closing snapshot (runs after 4pm New York; extra runs are no-ops)
+cron.schedule('*/15 20-23 * * 1-5', () => { nbiPerf.recordDailySnapshot(); });
+// NBI owner's view: refresh company fundamentals once a day
+cron.schedule('45 23 * * 1-5', () => { nbiPerf.refreshFundamentals(); });
 
 // ==================== STARTUP ====================
 initWebSocket(server);
@@ -178,8 +192,10 @@ server.listen(PORT, () => {
   ╚══════════════════════════════════════════╝
   `);
   
-  updateCompetitionStatuses();
+  if (COMPETITIONS_ENABLED) updateCompetitionStatuses();
   syncNbi();
+  nbiPerf.recordDailySnapshot();
+  setTimeout(() => nbiPerf.refreshFundamentals(), 30000); // skips symbols fetched in the last 20 hours
 });
 
 module.exports = app;

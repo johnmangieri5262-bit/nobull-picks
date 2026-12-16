@@ -26,6 +26,11 @@ db.exec(`
   );
 `);
 
+(function addClosedColumn() {
+  var cols = db.prepare('PRAGMA table_info(nbi_weeks)').all().map(function(c) { return c.name; });
+  if (cols.indexOf('closed_json') === -1) db.exec('ALTER TABLE nbi_weeks ADD COLUMN closed_json TEXT');
+})();
+
 function toSymbol(ticker) {
   var t = String(ticker || '').toUpperCase().trim();
   return SYMBOL_MAP[t] || t;
@@ -160,6 +165,10 @@ async function doSync(manualData) {
       // Never rebalance on bad data — try again on the next run
       if (v.missing.length) throw new Error('Missing prices for current holdings: ' + v.missing.join(', '));
       startValue = v.value;
+      var closed = last.holdings.map(function(h) {
+        return { symbol: h.symbol, company: h.company, bucket: h.bucket, pnl: h.shares * (prices[h.symbol] - h.entry_price) };
+      });
+      db.prepare('UPDATE nbi_weeks SET closed_json = ? WHERE id = ?').run(JSON.stringify(closed), last.id);
     }
     var missingNew = targets.filter(function(t) { return !(prices[t.symbol] > 0); }).map(function(t) { return t.symbol; });
     if (missingNew.length) throw new Error('Missing prices for new allocations: ' + missingNew.join(', '));
@@ -234,4 +243,4 @@ async function getNbiStatus() {
   };
 }
 
-module.exports = { syncNbi: syncNbi, getNbiStatus: getNbiStatus, parseAllocations: parseAllocations };
+module.exports = { syncNbi: syncNbi, getNbiStatus: getNbiStatus, parseAllocations: parseAllocations, getPrices: getPrices, getWeeks: getWeeks, getJson: getJson };
