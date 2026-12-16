@@ -13,8 +13,17 @@ function secureDefaultAccounts() {
   for (const acct of KNOWN_DEFAULTS) {
     try {
       const user = db.prepare('SELECT id, password_hash FROM users WHERE username = ?').get(acct.username);
-      if (!user) continue;
       const fromEnv = process.env[acct.env];
+      if (!user) {
+        // Create the admin account if ADMIN_PW is set and it doesn't exist yet
+        if (acct.username === 'admin' && fromEnv) {
+          db.prepare('INSERT INTO users (username, password_hash, display_name, is_admin) VALUES (?, ?, ?, 1)')
+            .run('admin', bcrypt.hashSync(fromEnv, 10), 'Admin');
+          console.log('Security: created "admin" account from ADMIN_PW.');
+        }
+        continue;
+      }
+      if (acct.username === 'admin' && fromEnv) db.prepare('UPDATE users SET is_admin = 1 WHERE id = ?').run(user.id);
       const stillDefault = bcrypt.compareSync(acct.password, user.password_hash);
       const envDiffers = fromEnv && !bcrypt.compareSync(fromEnv, user.password_hash);
       if (!stillDefault && !envDiffers) continue;
