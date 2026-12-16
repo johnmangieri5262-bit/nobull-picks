@@ -117,10 +117,22 @@ function valueHoldings(week, prices) {
 }
 
 var syncing = false;
+var lastSync = null; // last sync result, shown in /api/nbi for troubleshooting
 // Checks NoBull for a new week; rebalances if there is one. Safe to call often.
 async function syncNbi() {
   if (syncing) return { status: 'busy' };
   syncing = true;
+  var result;
+  try {
+    result = await doSync();
+  } finally {
+    syncing = false;
+  }
+  lastSync = Object.assign({ at: new Date().toISOString() }, result);
+  return result;
+}
+
+async function doSync() {
   try {
     var data = await getJson(ALLOCATIONS_URL + '?refresh=' + Date.now());
     var effective = data.effective_date;
@@ -171,15 +183,13 @@ async function syncNbi() {
   } catch (err) {
     console.error('NBI tracker sync error:', err.message);
     return { status: 'error', error: err.message };
-  } finally {
-    syncing = false;
   }
 }
 
 // Current portfolio snapshot for the API
 async function getNbiStatus() {
   var weeks = getWeeks();
-  if (!weeks.length) return { started: false, starting_value: STARTING_VALUE };
+  if (!weeks.length) return { started: false, starting_value: STARTING_VALUE, last_sync: lastSync };
   var cur = weeks[weeks.length - 1];
   var prices = await getPrices(cur.holdings.map(function(h) { return h.symbol; }));
 
@@ -215,7 +225,8 @@ async function getNbiStatus() {
     total_return_pct: (value / STARTING_VALUE - 1) * 100,
     week_return_pct: (value / cur.start_value - 1) * 100,
     holdings: holdings,
-    history: history
+    history: history,
+    last_sync: lastSync
   };
 }
 
