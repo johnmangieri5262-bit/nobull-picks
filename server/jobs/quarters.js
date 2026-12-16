@@ -93,6 +93,7 @@ async function runQuarterCalendar(getPrice) {
     var t = today();
     ensureQuarterlyCompetitions();
     db.prepare("UPDATE competitions SET status = 'drafting' WHERE status = 'upcoming' AND draft_start <= ?").run(t);
+    require('./bots').draftBots(); // house bots enter every drafting quarter
 
     var toLock = db.prepare("SELECT * FROM competitions WHERE status = 'drafting' AND lock_date <= ?").all(t);
     for (var i = 0; i < toLock.length; i++) await lockCompetition(toLock[i], getPrice);

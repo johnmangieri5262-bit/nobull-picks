@@ -18,7 +18,7 @@ router.get('/', (req, res) => {
   competitions.forEach(c => {
     if (c.status !== 'ended') return;
     const w = db.prepare(`SELECT u.display_name, ROUND(AVG(p.return_pct), 2) as avg_return FROM picks p JOIN users u ON u.id = p.user_id
-      WHERE p.competition_id = ? GROUP BY u.id ORDER BY avg_return DESC LIMIT 1`).get(c.id);
+      WHERE p.competition_id = ? AND COALESCE(u.is_bot, 0) = 0 GROUP BY u.id ORDER BY avg_return DESC LIMIT 1`).get(c.id); // bots never win
     c.winner = w || null;
   });
   res.json({ competitions });

@@ -23,6 +23,10 @@ router.post('/register', async (req, res) => {
     if (display_name.length > 20) {
       return res.status(400).json({ error: 'Display name must be 20 characters or less' });
     }
+    // No HTML in names (they're shown on the leaderboard), and 🤖 is reserved for house bots
+    if (/[<>"'&`]/.test(display_name) || display_name.indexOf('\u{1F916}') !== -1 || display_name.indexOf('🤖') !== -1) {
+      return res.status(400).json({ error: 'Display name has characters that are not allowed' });
+    }
 
     const existing = db.prepare('SELECT id FROM users WHERE username = ?').get(username.toLowerCase());
     if (existing) {
