@@ -14,6 +14,11 @@ function growthRow(row) {             // y/y growth along FY-2 -> FY-1 -> FY0, a
   return { fy1: g(row.fy2, row.fy1), fy0: g(row.fy1, row.fy0), ntm: g(row.ltm, row.ntm) };
   function g(a, b) { return a > 0 && b != null ? (b / a - 1) * 100 : null; }
 }
+function marginRow(t) {               // net margin per period, from sales and profit owned
+  var o = {};
+  PERIODS.forEach(function(p) { if (t.rev[p] > 0 && t.ni[p] != null) o[p] = t.ni[p] / t.rev[p] * 100; });
+  return o;
+}
 function median(a) { var s = a.filter(function(x) { return x != null && isFinite(x); }).sort(function(x, y) { return x - y; }); if (!s.length) return null; var m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
 
 // live = { prices, positions (symbol -> {shares, cost}), week (current holdings with weight), invested, spyShares, spyInvested }
@@ -80,13 +85,38 @@ function scorecard(live) {
     ['rev', 'ni', 'fcf'].forEach(function(m) { Object.keys(per100[m]).forEach(function(per) { per100[m][per] = per100[m][per] / wsum * 100; }); });
     out.per100 = { nbi: { rev: per100.rev, ni: per100.ni, fcf: per100.fcf, rev_growth: growthRow(per100.rev), ni_growth: growthRow(per100.ni), fcf_growth: growthRow(per100.fcf) },
                    covered_weight: wsum };
+    out.per100.nbi.net_margin = marginRow(out.per100.nbi);
+
+    // Company by company: growth, margin and how much of the NBI's profit each one brings in
+    var tot = { ltm: per100.ni.ltm, ntm: per100.ni.ntm };
+    out.companies = live.week.map(function(h) {
+      var c = cos.filter(function(x) { return x.symbol === h.symbol; })[0]; if (!c) return null;
+      var mc = mcapNow(c); if (!(mc > 0)) return null;
+      var g = function(m) { return growthRow({ fy2: val(c, m, 'fy2'), fy1: val(c, m, 'fy1'), fy0: val(c, m, 'fy0'), ltm: val(c, m, 'ltm'), ntm: val(c, m, 'ntm') }); };
+      var part = function(per) { var v = val(c, 'ni', per); return v == null ? null : h.weight * v / mc / wsum * 100; };  // $ of profit inside $100 of NBI
+      return {
+        symbol: c.symbol, company: c.company, segment: c.segment, weight: h.weight,
+        rev_growth: g('rev'), ni_growth: g('ni'),
+        net_margin_ltm: c.ltm.rev > 0 && c.ltm.ni != null ? c.ltm.ni / c.ltm.rev * 100 : null,
+        profit_per100_ltm: c.ltm.ni != null ? c.ltm.ni / mc * 100 : null, profit_per100_ntm: c.ntm.ni != null ? c.ntm.ni / mc * 100 : null,
+        part_ltm: part('ltm'), part_ntm: part('ntm'),
+        share_of_profit_ntm: tot.ntm > 0 && part('ntm') != null ? part('ntm') / tot.ntm * 100 : null
+      };
+    }).filter(Boolean);
+    // How much of the expected growth rests on one company?
+    var lead = out.companies.filter(function(x) { return x.part_ltm != null && x.part_ntm != null; })
+      .sort(function(a, b) { return (b.part_ntm - b.part_ltm) - (a.part_ntm - a.part_ltm); })[0];
+    if (lead && tot.ltm - lead.part_ltm > 0) {
+      out.per100.growth_leader = { symbol: lead.symbol, company: lead.company, share_of_profit_ntm: lead.share_of_profit_ntm,
+        ni_growth_ntm_without: ((tot.ntm - lead.part_ntm) / (tot.ltm - lead.part_ltm) - 1) * 100 };
+    }
     if (sp && spLevel) {
       var s100 = { rev: {}, ni: {} };
       PERIODS.forEach(function(per) {
         if (sp.sps[per] != null) s100.rev[per] = 100 * sp.sps[per] / spLevel;
         if (sp.eps[per] != null) s100.ni[per] = 100 * sp.eps[per] / spLevel;
       });
-      out.per100.sp500 = { rev: s100.rev, ni: s100.ni, rev_growth: growthRow(s100.rev), ni_growth: growthRow(s100.ni), labels: sp.labels };
+      out.per100.sp500 = { rev: s100.rev, ni: s100.ni, rev_growth: growthRow(s100.rev), ni_growth: growthRow(s100.ni), net_margin: marginRow(s100), labels: sp.labels };
     }
 
     // ----- 3. Consolidated: all companies as if owned 100% ($MM), and by segment -----

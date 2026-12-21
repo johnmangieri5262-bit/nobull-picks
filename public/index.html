@@ -128,7 +128,40 @@
     .loading { text-align: center; padding: 40px; color: var(--gray); }
     .loading::after { content: ''; display: inline-block; width: 16px; height: 16px; border: 2px solid var(--gray-dark); border-top-color: var(--red); border-radius: 50%; animation: spin 0.8s linear infinite; margin-left: 8px; vertical-align: middle; }
     @keyframes spin { to { transform: rotate(360deg); } }
+    #page-performance .negative { color: #f26464; }
+    .pf-intro { margin-bottom: 20px; }
+    .pf-intro h2 { font-size: 22px; }
+    .pf-intro p { color: var(--gray); font-size: 14px; }
+    .pf-sub { font-weight: 400; text-transform: none; letter-spacing: 0; }
+    .pf-scroll { overflow-x: auto; }
+    .pf-note { font-size: 12px; color: var(--gray); margin-top: 12px; }
+    .pf-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+    .pf-tile { background: var(--navy); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 18px; }
+    .pf-tile .lbl { font-size: 13px; color: var(--gray); }
+    .pf-tile .val { font-size: 30px; font-weight: 700; line-height: 1.3; }
+    .pf-tile .cmp { font-size: 13px; color: var(--gray); }
+    .pf-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+    .pf-charts h3 { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+    .pf-charts svg { width: 100%; height: auto; display: block; }
+    .pf-legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--gray); margin-bottom: 14px; }
+    .pf-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+    #page-performance td:not(:first-child), #page-performance th:not(:first-child) { text-align: right; white-space: nowrap; }
+    #page-performance .pf-text td:last-child, #page-performance .pf-text th:last-child { text-align: left; white-space: normal; }
+    #page-performance tr.pf-group td { color: var(--white); font-weight: 600; background: var(--navy-light); text-align: left; }
+    #page-performance tr.pf-minor td { color: var(--gray); font-size: 12px; padding-top: 6px; padding-bottom: 6px; }
+    .pf-sort { background: none; border: 0; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; padding: 0; }
+    .pf-sort:hover, .pf-sort[aria-pressed="true"] { color: var(--white); }
+    .pf-details { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 14px; }
+    .pf-details summary { cursor: pointer; font-size: 13px; color: var(--gray); }
+    .pf-details summary:hover { color: var(--white); }
     @media (max-width: 768px) {
+      #page-performance .card { padding: 16px 12px; }
+      #page-performance td, #page-performance th { padding-left: 5px; padding-right: 5px; }
+      #page-performance th { letter-spacing: 0; font-size: 10px; }
+      .pf-tiles { grid-template-columns: 1fr 1fr; }
+      .pf-tile { padding: 14px; }
+      .pf-tile .val { font-size: 24px; }
+      .pf-charts { grid-template-columns: 1fr; }
       .header { padding: 12px 16px; }
       .status-banner { flex-direction: column; text-align: center; }
       .countdown .days, .countdown .label { text-align: center; }
@@ -159,7 +192,7 @@
 <div class="auth-page" id="authPage">
   <div class="auth-card">
     <h2>NoBull <span style="color:var(--red);">Picks</span></h2>
-    <p class="subtitle">Follow what $100 in the NoBull Index has done over time: returns against the S&amp;P 500 and the business it owns.</p>
+    <p class="subtitle">Follow what $100 in the NoBull Index has done over time: the business it owns and how it compares with the S&amp;P 500.</p>
     <div id="loginForm">
       <div class="form-group"><label>Email</label><input type="email" id="loginUsername" placeholder="Your email address"></div>
       <div class="form-group"><label>Code</label><input type="password" id="loginPw" placeholder="Your code"></div>
@@ -203,41 +236,41 @@
     <p style="font-size:11px;color:var(--gray-dark);">Hypothetical, for informational purposes only. Assumes $100 invested every week in fractional shares at the price when each week&#39;s allocation is entered, nothing sold, no fees or taxes. Not investment advice.</p>
   </div>
 
-  <!-- NBI LONG-TERM PERFORMANCE -->
+  <!-- NBI PERFORMANCE: business results first, share-price returns second -->
   <div class="page" id="page-performance">
-    <div class="card">
-      <div class="card-title">Account vs the same $100 a week in the S&amp;P 500 <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--gray-dark);">(SPY)</span></div>
-      <div id="perfChart"><div class="loading">Loading performance</div></div>
+    <div class="pf-intro">
+      <h2>Owner&#39;s Scorecard</h2>
+      <p>Measuring the NoBull Index companies by business results, not stock prices.</p>
     </div>
-    <div class="card">
-      <div class="card-title">Returns vs S&amp;P 500</div>
-      <div id="perfReturns" style="overflow-x:auto;"></div>
-      <p id="perfLongTerm" style="font-size:12px;color:var(--gray);margin-top:12px;"></p>
+    <div id="pfEmpty"><div class="loading">Loading performance</div></div>
+    <div id="pfFinancials" style="display:none;">
+      <div class="pf-tiles" id="pfTiles"></div>
+      <div class="card">
+        <div class="card-title">Growth y/y <span class="pf-sub">(sales and profit owned per $100 invested)</span></div>
+        <div id="pfGrowth"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">NoBull Index vs S&amp;P 500</div>
+        <div id="pfCompare" class="pf-scroll"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">The Full Scorecard</div>
+        <div id="pfScorecard" class="pf-scroll"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Company by Company <span class="pf-sub">(click a heading to sort)</span></div>
+        <div id="pfCompanies" class="pf-scroll"></div>
+      </div>
     </div>
-    <div class="card">
-      <div class="card-title">Owner&#39;s Account <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--gray-dark);">(the business all your weekly buys own, per year)</span></div>
-      <div id="ownAccount" style="overflow-x:auto;"></div>
-    </div>
-    <div class="card">
-      <div class="card-title">Profit per $100 <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--gray-dark);">(what $100 in this week&#39;s allocation owns)</span></div>
-      <div id="ownPer100" style="overflow-x:auto;"></div>
-    </div>
-    <div class="card">
-      <div class="card-title">NBI vs S&amp;P 500: Growth &amp; Valuation <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--gray-dark);">(from the BM Dashboard)</span></div>
-      <div id="ownBench" style="overflow-x:auto;"></div>
-    </div>
-    <div class="card">
-      <div class="card-title">All NBI Companies Combined <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--gray-dark);">(as if owned 100%, $ millions)</span></div>
-      <div id="ownConsolidated" style="overflow-x:auto;"></div>
-    </div>
-    <div class="card">
-      <div class="card-title">Risk &amp; Consistency</div>
-      <div id="perfRisk" style="overflow-x:auto;"></div>
-    </div>
-    <div class="card">
-      <div class="card-title">What Drove the Gain <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--gray-dark);">(all buys since the start)</span></div>
-      <div id="perfSegments" style="margin-bottom:16px;"></div>
-      <div id="perfContrib" style="overflow-x:auto;"></div>
+    <div id="pfReturns" style="display:none;">
+      <div class="card">
+        <div class="card-title">Returns vs S&amp;P 500 <span class="pf-sub">(the same $100 a week in SPY)</span></div>
+        <div id="perfChart"></div>
+        <div id="perfReturns" class="pf-scroll" style="margin-top:18px;"></div>
+        <p id="perfLongTerm" class="pf-note"></p>
+        <details class="pf-details"><summary>Risk &amp; consistency</summary><div id="perfRisk" class="pf-scroll"></div></details>
+        <details class="pf-details"><summary>Which holdings drove the gain</summary><div id="perfSegments" style="margin:12px 0 16px;"></div><div id="perfContrib" class="pf-scroll"></div></details>
+      </div>
     </div>
     <p style="font-size:11px;color:var(--gray-dark);">Hypothetical, for informational purposes only. $100 is invested every week in both the NoBull Index allocation and SPY, in fractional shares, nothing sold, no fees or taxes. Period returns are time-weighted (the weekly deposits are taken out); &ldquo;gain on money put in&rdquo; is the plain dollar result. Daily values are recorded after each market close. Company financials come from the NBI Owner Financial Model and growth and valuation figures from the NB Index BM Dashboard (fiscal years differ by company; NTM figures are estimates implied by forward multiples). Ownership uses market cap &divide; price from the dashboard; buybacks and new shares are not modeled. Not investment advice.</p>
   </div>
@@ -913,25 +946,34 @@ var PER = ['fy2', 'fy1', 'fy0', 'ltm', 'ntm'], PER_LBL = { fy2: 'FY-2', fy1: 'FY
 
 function loadPerformance() {
   api('GET', '/nbi/performance').then(renderPerformance).catch(function() {
-    document.getElementById('perfChart').innerHTML = '<div class="empty-state">Could not load performance</div>';
+    document.getElementById('pfEmpty').innerHTML = '<div class="empty-state">Could not load performance</div>';
   });
 }
 function renderPerformance(d) {
-  if (!d.started) { document.getElementById('perfChart').innerHTML = '<div class="empty-state">Performance starts once the first week is entered.</div>'; return; }
+  var empty = document.getElementById('pfEmpty');
+  if (!d.started) { empty.innerHTML = '<div class="empty-state">Performance starts once the first week is entered.</div>'; return; }
+  var sc = d.scorecard || {};
+  var ready = !!(sc.per100 && sc.consolidated && sc.account);
+  empty.innerHTML = ready ? '' : '<div class="card"><div class="empty-state">Company financials have not been added yet. Returns are shown below in the meantime.</div></div>';
+  document.getElementById('pfFinancials').style.display = ready ? '' : 'none';
+  document.getElementById('pfReturns').style.display = '';
+  if (ready) {
+    renderPfTiles(sc); renderPfGrowth(sc.per100); renderPfCompare(sc, d.returns);
+    renderPfScorecard(sc); renderPfCompanies(sc.companies || []);
+  }
   renderPerfChart(d);
   var r = d.returns;
   var h = '<table><thead><tr><th>Measure</th><th>NoBull Index</th><th>S&amp;P 500</th><th>Difference</th></tr></thead><tbody>';
-  var g = r.gain_on_invested;
-  h += '<tr><td>Gain on money put in (' + money(d.invested, 0) + ')</td><td class="mono">' + pctOrDash(g.nbi) + ' <span style="color:var(--gray-dark);font-size:11px;">' + money(g.nbi_dollars) + '</span></td><td class="mono">' + pctOrDash(g.spy) + (g.spy_dollars != null ? ' <span style="color:var(--gray-dark);font-size:11px;">' + money(g.spy_dollars) + '</span>' : '') + '</td><td class="mono">' + pctOrDash(g.nbi != null && g.spy != null ? g.nbi - g.spy : null) + '</td></tr>';
-  [['1 Week', r.w1], ['1 Month', r.m1], ['3 Months', r.m3], ['Year to Date', r.ytd], ['1 Year', r.y1], ['Since first recorded day', r.since_inception]].forEach(function(row) {
+  [['Since ' + fmtDate(r.since_inception.from), r.since_inception], ['1 Week', r.w1], ['1 Month', r.m1], ['3 Months', r.m3], ['Year to Date', r.ytd], ['1 Year', r.y1]].forEach(function(row) {
     var x = row[1];
     if (!x) { h += '<tr><td>' + row[0] + ' <span style="color:var(--gray-dark);font-size:11px;">time-weighted</span></td><td colspan="3" style="color:var(--gray-dark);">Not enough history yet</td></tr>'; return; }
     h += '<tr><td>' + row[0] + ' <span style="color:var(--gray-dark);font-size:11px;">time-weighted</span></td><td class="mono">' + pctOrDash(x.nbi) + '</td><td class="mono">' + pctOrDash(x.spy) + '</td><td class="mono">' + pctOrDash(x.nbi != null && x.spy != null ? x.nbi - x.spy : null) + '</td></tr>';
   });
   if (r.annualized) h += '<tr><td>Annualized</td><td class="mono">' + pctOrDash(r.annualized.nbi) + '</td><td class="mono">' + pctOrDash(r.annualized.spy) + '</td><td></td></tr>';
+  var g = r.gain_on_invested;
+  h += '<tr><td>Gain on money put in (' + money(d.invested, 0) + ')</td><td class="mono">' + pctOrDash(g.nbi) + ' <span style="color:var(--gray-dark);font-size:11px;">' + money(g.nbi_dollars) + '</span></td><td class="mono">' + pctOrDash(g.spy) + (g.spy_dollars != null ? ' <span style="color:var(--gray-dark);font-size:11px;">' + money(g.spy_dollars) + '</span>' : '') + '</td><td class="mono">' + pctOrDash(g.nbi != null && g.spy != null ? g.nbi - g.spy : null) + '</td></tr>';
   document.getElementById('perfReturns').innerHTML = h + '</tbody></table>';
-  document.getElementById('perfLongTerm').textContent = 'Time-weighted returns take out the weekly $100 deposits so the two strategies can be compared fairly. Short periods are mostly noise: judge the strategy over years, not weeks.';
-  renderScorecard(d.scorecard || {});
+  document.getElementById('perfLongTerm').textContent = 'Time-weighted returns take out the weekly $100 deposits and start both sides at the same closing price, so they are the fair comparison. Gain on money put in also counts price moves before the first S&P 500 price was recorded. Short periods are mostly noise: judge the strategy over years, not weeks.';
   renderRisk(d.risk);
   var segs = d.segments.slice().sort(function(a, b) { return b.pnl - a.pnl; });
   document.getElementById('perfSegments').innerHTML = '<div class="portfolio-summary" style="margin-bottom:0;">' + segs.map(function(sg) {
@@ -945,90 +987,161 @@ function renderPerformance(d) {
   document.getElementById('perfContrib').innerHTML = c + '</tbody></table>';
 }
 
-function renderScorecard(sc) {
-  var inp = sc.inputs || {};
-  var needModel = '<div class="empty-state">Upload the NBI Owner Financial Model on the admin page to see this.</div>';
-  // Owner's account
-  var a = sc.account;
-  if (!a) document.getElementById('ownAccount').innerHTML = needModel;
-  else {
-    var sp = a.sp500;
-    var row = function(label, n, s, fmt) { return '<tr><td>' + label + '</td><td class="mono">' + fmt(n) + '</td><td class="mono">' + (sp ? fmt(s) : dash()) + '</td></tr>'; };
-    var h = '<table><thead><tr><th>Your share of the business, per year</th><th>NoBull Index</th><th>S&amp;P 500 (same $100s)</th></tr></thead><tbody>' +
-      row('Money put in', a.total_invested, sp && sp.invested, function(v) { return money(v, 0); }) +
-      row('Sales owned (LTM)', a.owned.rev.ltm, sp && sp.rev_ltm, money) +
-      row('Profit owned (LTM)', a.owned.ni.ltm, sp && sp.ni_ltm, money) +
-      row('Profit owned (NTM est.)', a.owned.ni.ntm, sp && sp.ni_ntm, money) +
-      row('Free cash flow owned (LTM)', a.owned.fcf.ltm, null, money) +
-      row('Profit per $100 put in (LTM)', a.per100.ni_ltm, sp && sp.per100.ni_ltm, money) +
-      row('Profit per $100 put in (NTM est.)', a.per100.ni_ntm, sp && sp.per100.ni_ntm, money) +
-      row('Expected profit growth (NTM vs LTM)', a.ni_growth_ntm_pct, sp && sp.ni_growth_ntm_pct, pctOrDash) +
-      '</tbody></table>';
-    h += noteRow('Every weekly buy adds a sliver of ownership that keeps earning, whatever later allocations say. Owned profit = share of the company owned &times; its profit.' + (sp ? '' : ' Add S&amp;P 500 EPS on the admin page to fill in the S&amp;P column.'));
-    document.getElementById('ownAccount').innerHTML = h;
-  }
-  // Per $100
-  var p = sc.per100;
-  if (!p) document.getElementById('ownPer100').innerHTML = needModel;
-  else {
-    var spp = p.sp500, n = p.nbi;
-    var head = '<tr><th></th>' + PER.map(function(k) { return '<th>' + PER_LBL[k] + '</th>'; }).join('') + '</tr>';
-    var line = function(label, obj, fmt, style) { return '<tr' + (style ? ' style="' + style + '"' : '') + '><td>' + label + '</td>' + PER.map(function(k) { return '<td class="mono">' + (obj && obj[k] != null ? fmt(obj[k]) : dash()) + '</td>'; }).join('') + '</tr>'; };
-    var gline = function(label, obj) { return '<tr style="color:var(--gray);font-size:12px;"><td>&nbsp;&nbsp;growth y/y</td>' + PER.map(function(k) { return '<td class="mono">' + (obj && obj[k] != null ? pctOrDash(obj[k]) : '') + '</td>'; }).join('') + '</tr>'; };
-    var h2 = '<table><thead>' + head + '</thead><tbody>' +
-      '<tr><td colspan="6" style="color:var(--red);font-weight:600;padding-top:10px;">NoBull Index (this week&#39;s weights)</td></tr>' +
-      line('Sales owned', n.rev, money) + gline('', n.rev_growth) + line('Profit owned', n.ni, money) + gline('', n.ni_growth) + line('Free cash flow owned', n.fcf, money) + gline('', n.fcf_growth);
-    if (spp) h2 += '<tr><td colspan="6" style="color:var(--gray);font-weight:600;padding-top:10px;">S&amp;P 500' + (spp.labels && spp.labels.fy0 ? ' (calendar years ' + esc([spp.labels.fy2, spp.labels.fy1, spp.labels.fy0].filter(Boolean).join(', ')) + ')' : '') + '</td></tr>' +
-      line('Sales owned', spp.rev, money) + gline('', spp.rev_growth) + line('Profit owned', spp.ni, money) + gline('', spp.ni_growth);
-    h2 += '</tbody></table>' + noteRow('Read it as: $100 in this week&#39;s NBI owns about ' + (n.ni.ltm != null ? money(n.ni.ltm) : '--') + ' of yearly profit (that&#39;s also its earnings yield). Rising numbers left to right mean the businesses themselves are growing. NBI fiscal years differ by company; NTM is an estimate implied from forward P/E and P/S.' + (spp ? '' : ' Add S&amp;P 500 figures on the admin page to compare.'));
-    document.getElementById('ownPer100').innerHTML = h2;
-  }
-  // Benchmark vs S&P medians
-  var b = sc.benchmark;
-  if (!b) document.getElementById('ownBench').innerHTML = '<div class="empty-state">Upload this week&#39;s NB Index BM Dashboard on the admin page to see this.</div>';
-  else {
-    var fmtU = function(v, u) { return u === 'x' ? mult(v) : plainPct(v); };
-    var h3 = '<table><thead><tr><th>Measure</th><th>NBI median</th><th>NBI weighted</th><th>S&amp;P 500 median</th><th>NBI vs S&amp;P</th></tr></thead><tbody>';
-    b.rows.forEach(function(x) {
-      var verdict = '';
-      if (x.nbi.median != null && x.sp500 != null) {
-        var better = x.higher_is_better ? x.nbi.median > x.sp500 : x.nbi.median < x.sp500;
-        verdict = '<span class="' + (better ? 'positive' : 'negative') + '">' + (x.higher_is_better ? (better ? 'Faster' : 'Slower') : (better ? 'Cheaper' : 'Pricier')) + '</span>';
-      }
-      h3 += '<tr><td>' + esc(x.label) + (x.note ? '<div style="font-size:11px;color:var(--gray-dark);">' + esc(x.note) + '</div>' : '') + '</td><td class="mono">' + fmtU(x.nbi.median, x.unit) + ' <span style="font-size:11px;color:var(--gray-dark);">n=' + x.nbi.n + '</span></td><td class="mono" style="color:var(--gray);">' + fmtU(x.nbi.weighted, x.unit) + '</td><td class="mono">' + fmtU(x.sp500, x.unit) + '</td><td>' + (verdict || dash()) + '</td></tr>';
-    });
-    b.nbi_only.forEach(function(x) { h3 += '<tr style="color:var(--gray);"><td>' + esc(x.label) + '</td><td class="mono">' + fmtU(x.nbi.median, x.unit) + '</td><td class="mono">' + fmtU(x.nbi.weighted, x.unit) + '</td><td class="mono">' + dash() + '</td><td></td></tr>'; });
-    h3 += '</tbody></table>' + noteRow('Dashboard as of ' + esc(b.as_of) + ' &middot; S&amp;P 500: ' + b.sp500_companies + ' companies &middot; NBI: ' + b.nbi_companies + ' holdings this week. Medians are the fair comparison: a few very fast growers (e.g. Micron) pull the weighted figures far up. Weighted multiples use a harmonic mean, the correct way to average P/E-style ratios.');
-    document.getElementById('ownBench').innerHTML = h3;
-  }
-  // Consolidated
-  var cs = sc.consolidated;
-  if (!cs) document.getElementById('ownConsolidated').innerHTML = needModel;
-  else {
-    var cols = PER;
-    var tbl = function(t, title) {
-      var L = function(label, obj, fmt) { return '<tr><td>' + label + '</td>' + cols.map(function(k) { return '<td class="mono">' + (obj && obj[k] != null ? fmt(obj[k]) : dash()) + '</td>'; }).join('') + '</tr>'; };
-      return '<tr><td colspan="6" style="color:var(--red);font-weight:600;padding-top:10px;">' + esc(title) + '</td></tr>' +
-        L('Revenue', t.rev, mm) + L('&nbsp;&nbsp;growth y/y', t.rev_growth, pctOrDash) + L('Net income', t.ni, mm) + L('&nbsp;&nbsp;growth y/y', t.ni_growth, pctOrDash) +
-        L('Free cash flow', t.fcf, mm) + L('Net margin', t.net_margin, plainPct) + L('FCF margin', t.fcf_margin, plainPct);
+// ----- Owner's scorecard -----
+var PF_NBI = '#e02020', PF_SP = '#8a8f98';
+function pts(v) { return v == null || !isFinite(v) ? dash() : '<span class="' + pctClass(v) + '">' + (v >= 0 ? '+' : '') + v.toFixed(1) + ' pts</span>'; }
+function growth(v) { return v == null || !isFinite(v) ? dash() : '<span class="' + pctClass(v) + '">' + (v >= 0 ? '+' : '') + v.toFixed(1) + '%</span>'; }
+function has(v) { return v != null && isFinite(v); }
+
+function renderPfTiles(sc) {
+  var n = sc.per100.nbi, s = sc.per100.sp500;
+  var tile = function(label, v, sp, fmt) {
+    return '<div class="pf-tile"><div class="lbl">' + label + '</div><div class="val">' + (has(v) ? fmt(v) : '--') + '</div><div class="cmp">' + (has(sp) ? 'S&amp;P 500: ' + fmt(sp) : '&nbsp;') + '</div></div>';
+  };
+  var pc = function(v) { return (v >= 0 ? '+' : '') + v.toFixed(1) + '%'; };
+  document.getElementById('pfTiles').innerHTML =
+    tile('Yearly profit owned per $100', n.ni.ltm, s && s.ni.ltm, money) +
+    tile('Expected next 12 months', n.ni.ntm, s && s.ni.ntm, money) +
+    tile('Expected profit growth', n.ni_growth.ntm, s && s.ni_growth.ntm, pc) +
+    tile('Expected sales growth', n.rev_growth.ntm, s && s.rev_growth.ntm, pc);
+}
+
+// Grouped columns: NBI vs S&P 500 growth for each period
+function pfGrowthChart(title, nbi, sp) {
+  var keys = ['fy1', 'fy0', 'ntm'], W = 440, H = 230, T = 22, B = 30, bw = 24;
+  var all = [0]; keys.forEach(function(k) { if (has(nbi[k])) all.push(nbi[k]); if (sp && has(sp[k])) all.push(sp[k]); });
+  var hi = Math.max.apply(null, all), lo = Math.min.apply(null, all), span = (hi - lo) || 1;
+  if (lo < 0) { lo -= span * 0.12; } span = hi - lo || 1;
+  var y = function(v) { return T + (hi - v) * (H - T - B) / span; };
+  var svg = '';
+  keys.forEach(function(k, i) {
+    var cx = (i + 0.5) * W / 3, pair = sp && has(sp[k]);
+    var bar = function(v, x, color, who) {
+      if (!has(v)) return '';
+      var h = Math.max(Math.abs(y(v) - y(0)), 1), r = Math.min(4, h), up = v >= 0, y0 = y(0), y1 = up ? y0 - h : y0 + h, q = up ? r : -r;
+      var label = (up ? '+' : '') + v.toFixed(1) + '%';
+      return '<g><title>' + who + ', ' + PER_LBL[k] + ': ' + label + '</title>' +
+        '<path d="M' + x + ' ' + y0 + 'V' + (y1 + q) + 'Q' + x + ' ' + y1 + ' ' + (x + r) + ' ' + y1 + 'H' + (x + bw - r) + 'Q' + (x + bw) + ' ' + y1 + ' ' + (x + bw) + ' ' + (y1 + q) + 'V' + y0 + 'Z" fill="' + color + '"/>' +
+        '<text x="' + (x + bw / 2) + '" y="' + (up ? y1 - 6 : y1 + 14) + '" fill="#f0f0f0" font-size="12" text-anchor="middle">' + label + '</text></g>';
     };
-    var h4 = '<table><thead><tr><th></th>' + cols.map(function(k) { return '<th>' + PER_LBL[k] + '</th>'; }).join('') + '</tr></thead><tbody>' + tbl(cs.all, 'All ' + cs.all.count + ' companies');
-    cs.segments.forEach(function(sg) { h4 += tbl(sg, sg.name + ' (' + sg.count + ')'); });
-    h4 += '</tbody></table>';
-    var spc = cs.sp500;
-    h4 += '<table style="margin-top:14px;"><thead><tr><th>Valuation of the whole group</th><th>NoBull Index</th><th>S&amp;P 500</th></tr></thead><tbody>' +
-      '<tr><td>Combined market cap</td><td class="mono">' + mm(cs.all.mcap) + '</td><td></td></tr>' +
-      '<tr><td>P/E on LTM earnings</td><td class="mono">' + mult(cs.all.pe_ltm) + '</td><td class="mono">' + (spc ? mult(spc.pe_ltm) : dash()) + '</td></tr>' +
-      '<tr><td>P/E on NTM earnings (est.)</td><td class="mono">' + mult(cs.all.pe_ntm) + '</td><td class="mono">' + (spc ? mult(spc.pe_ntm) : dash()) + '</td></tr>' +
-      '<tr><td>Net margin (LTM)</td><td class="mono">' + plainPct(cs.all.net_margin.ltm) + '</td><td class="mono">' + (spc ? plainPct(spc.net_margin_ltm) : dash()) + '</td></tr>' +
-      '<tr><td>FCF yield (LTM)</td><td class="mono">' + plainPct(cs.all.fcf_yield_ltm) + '</td><td class="mono">' + dash() + '</td></tr></tbody></table>';
-    document.getElementById('ownConsolidated').innerHTML = h4;
+    // 26px between the pair leaves room for each bar's own label
+    svg += pair ? bar(nbi[k], cx - bw - 13, PF_NBI, 'NoBull Index') + bar(sp[k], cx + 13, PF_SP, 'S&amp;P 500') : bar(nbi[k], cx - bw / 2, PF_NBI, 'NoBull Index');
+    svg += '<text x="' + cx + '" y="' + (H - 8) + '" fill="#a0a0a0" font-size="12" text-anchor="middle">' + PER_LBL[k] + '</text>';
+  });
+  return '<div><h3>' + title + '</h3><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + title + ' by period, NoBull Index' + (sp ? ' and S&amp;P 500' : '') + '">' +
+    '<line x1="0" x2="' + W + '" y1="' + y(0) + '" y2="' + y(0) + '" stroke="#555"/>' + svg + '</svg></div>';
+}
+function renderPfGrowth(p) {
+  var n = p.nbi, s = p.sp500, lead = p.growth_leader;
+  var h = '<div class="pf-legend"><span><i style="background:' + PF_NBI + '"></i>NoBull Index</span>' + (s ? '<span><i style="background:' + PF_SP + '"></i>S&amp;P 500</span>' : '') + '</div>' +
+    '<div class="pf-charts">' + pfGrowthChart('Sales growth', n.rev_growth, s && s.rev_growth) + pfGrowthChart('Profit growth', n.ni_growth, s && s.ni_growth) + '</div>';
+  var note = 'FY-1 and FY0 compare each company&#39;s last completed fiscal years. NTM compares the next 12 months (estimated) with the last 12.';
+  if (lead) note += ' ' + esc(lead.company) + ' adds the most to expected profit; without it, expected profit growth would be ' + (lead.ni_growth_ntm_without >= 0 ? '+' : '') + lead.ni_growth_ntm_without.toFixed(1) + '%.';
+  document.getElementById('pfGrowth').innerHTML = h + noteRow(note);
+}
+
+function renderPfCompare(sc, ret) {
+  var n = sc.per100.nbi, s = sc.per100.sp500, b = sc.benchmark;
+  var row = function(label, nv, sv, fmt, edge) { return '<tr><td>' + label + '</td><td class="mono">' + (has(nv) ? fmt(nv) : dash()) + '</td><td class="mono">' + (has(sv) ? fmt(sv) : dash()) + '</td><td class="mono">' + (has(nv) && has(sv) ? edge(nv, sv) : dash()) + '</td></tr>'; };
+  var group = function(t) { return '<tr class="pf-group"><td colspan="4">' + t + '</td></tr>'; };
+  var ePts = function(a, c) { return pts(a - c); };
+  var eUsd = function(a, c) { return '<span class="' + pctClass(a - c) + '">' + (a >= c ? '+' : '') + money(a - c) + '</span>'; };
+  var eMult = function(a, c) { return '<span class="' + (a <= c ? 'positive' : 'negative') + '">' + Math.abs((a / c - 1) * 100).toFixed(0) + '% ' + (a <= c ? 'cheaper' : 'pricier') + '</span>'; };
+  var G = function(o, k) { return o ? o[k] : null; };
+  var h = '<table><thead><tr><th>Measure</th><th>NoBull Index</th><th>S&amp;P 500</th><th>Difference</th></tr></thead><tbody>' +
+    group('Growth y/y') +
+    row('Sales, latest fiscal year', n.rev_growth.fy0, G(s && s.rev_growth, 'fy0'), growth, ePts) +
+    row('Sales, next 12 months (est.)', n.rev_growth.ntm, G(s && s.rev_growth, 'ntm'), growth, ePts) +
+    row('Profit, latest fiscal year', n.ni_growth.fy0, G(s && s.ni_growth, 'fy0'), growth, ePts) +
+    row('Profit, next 12 months (est.)', n.ni_growth.ntm, G(s && s.ni_growth, 'ntm'), growth, ePts) +
+    group('What $100 owns') +
+    row('Sales (LTM)', n.rev.ltm, G(s && s.rev, 'ltm'), money, eUsd) +
+    row('Profit (LTM)', n.ni.ltm, G(s && s.ni, 'ltm'), money, eUsd) +
+    row('Profit, next 12 months (est.)', n.ni.ntm, G(s && s.ni, 'ntm'), money, eUsd) +
+    row('Profit kept from each $1 of sales (LTM margin)', n.net_margin.ltm, G(s && s.net_margin, 'ltm'), plainPct, ePts);
+  if (b) {
+    h += group('The typical company (medians)');
+    b.rows.forEach(function(x) {
+      if (x.key === 'pe_ntm' && x.sp500 == null) return;
+      // The P/E benchmark is for the whole index, not a median, so say so
+      var label = esc(x.label) + (x.key === 'pe_ntm' ? ' <span class="pf-sub" style="color:var(--gray);">(S&amp;P: whole index)</span>' : '');
+      h += row(label, x.nbi.median, x.sp500, x.unit === 'x' ? mult : growth, x.unit === 'x' ? eMult : ePts);
+    });
   }
+  var r = ret.since_inception;
+  h += group('Share-price return') + row('Since ' + fmtDate(r.from) + ' (weekly deposits taken out)', r.nbi, r.spy, growth, ePts) + '</tbody></table>';
+  var notes = [];
+  if (!s) notes.push('S&amp;P 500 sales and profit figures have not been added yet.');
+  if (b) notes.push('Medians are from the NB Index BM Dashboard as of ' + esc(b.as_of) + ' (' + b.sp500_companies + ' S&amp;P 500 companies, ' + b.nbi_companies + ' NBI holdings).');
+  document.getElementById('pfCompare').innerHTML = h + (notes.length ? noteRow(notes.join(' ')) : '');
+}
+
+function renderPfScorecard(sc) {
+  var line = function(label, o, fmt, minor) { return '<tr' + (minor ? ' class="pf-minor"' : '') + '><td>' + label + '</td>' + PER.map(function(k) { return '<td class="mono">' + (o && has(o[k]) ? fmt(o[k]) : dash()) + '</td>'; }).join('') + '</tr>'; };
+  var group = function(t) { return '<tr class="pf-group"><td colspan="6">' + t + '</td></tr>'; };
+  var head = '<table><thead><tr><th></th>' + PER.map(function(k) { return '<th>' + PER_LBL[k] + '</th>'; }).join('') + '</tr></thead><tbody>';
+  var combined = function(t) {
+    return line('Revenue', t.rev, mm) + line('growth y/y', t.rev_growth, growth, true) + line('Net income', t.ni, mm) + line('growth y/y', t.ni_growth, growth, true) +
+      line('Free cash flow', t.fcf, mm) + line('Net margin', t.net_margin, plainPct) + line('Free cash flow margin', t.fcf_margin, plainPct);
+  };
+  var cs = sc.consolidated, n = sc.per100.nbi, a = sc.account, sp = a.sp500;
+  var h = head + group('All ' + cs.all.count + ' companies combined (as if you owned 100%)') + combined(cs.all) +
+    group('This week&#39;s allocation, per $100 invested') +
+    line('Sales owned', n.rev, money) + line('growth y/y', n.rev_growth, growth, true) + line('Profit owned', n.ni, money) + line('growth y/y', n.ni_growth, growth, true) +
+    line('Free cash flow owned', n.fcf, money) + '</tbody></table>';
+  h += '<details class="pf-details"><summary>Break the combined results down by segment</summary>' + head +
+    cs.segments.map(function(g) { return group(esc(g.name) + ' (' + g.count + ')') + combined(g); }).join('') + '</tbody></table></details>';
+  var row = function(label, nv, sv, fmt) { return '<tr><td>' + label + '</td><td class="mono">' + (has(nv) ? fmt(nv) : dash()) + '</td><td class="mono">' + (has(sv) ? fmt(sv) : dash()) + '</td></tr>'; };
+  h += '<table style="margin-top:24px;"><thead><tr><th>Your owner&#39;s account (all weekly buys to date)</th><th>NoBull Index</th><th>S&amp;P 500, same money</th></tr></thead><tbody>' +
+    row('Total invested in the companies', a.invested, sp && sp.invested, money) +
+    row('Profit your shares own, LTM', a.owned.ni.ltm, sp && sp.ni_ltm, money) +
+    row('Profit your shares own, NTM (est.)', a.owned.ni.ntm, sp && sp.ni_ntm, money) +
+    row('Profit per $100 invested, LTM', a.per100.ni_ltm, sp && sp.per100.ni_ltm, money) +
+    row('Profit per $100 invested, NTM (est.)', a.per100.ni_ntm, sp && sp.per100.ni_ntm, money) + '</tbody></table>';
+  if (a.total_invested - a.invested > 0.005) h += noteRow(money(a.total_invested) + ' has been put in overall. ' + money(a.total_invested - a.invested) + ' of it is in the hedge or tactical sleeve or in cash, which own no company profit.');
+  document.getElementById('pfScorecard').innerHTML = h;
+}
+
+var pfSort = { key: 'share', dir: -1 };
+var PF_COLS = [
+  ['name', 'Company', function(c) { return c.symbol; }],
+  ['revg', 'Sales growth, FY0', function(c) { return c.rev_growth.fy0; }, growth],
+  ['revn', 'Sales growth, NTM', function(c) { return c.rev_growth.ntm; }, growth],
+  ['nig', 'Profit growth, FY0', function(c) { return c.ni_growth.fy0; }, growth],
+  ['nin', 'Profit growth, NTM', function(c) { return c.ni_growth.ntm; }, growth],
+  ['mar', 'Net margin', function(c) { return c.net_margin_ltm; }, plainPct],
+  ['p100', 'Profit per $100', function(c) { return c.profit_per100_ltm; }, money],
+  ['share', 'Share of NTM profit', function(c) { return c.share_of_profit_ntm; }, plainPct]
+];
+function renderPfCompanies(list) {
+  var col = PF_COLS.filter(function(x) { return x[0] === pfSort.key; })[0];
+  var rows = list.slice().sort(function(a, b) {
+    var x = col[2](a), y = col[2](b);
+    if (typeof x === 'string') return x < y ? -pfSort.dir : pfSort.dir;
+    if (!has(x) || !has(y)) return has(x) ? -1 : has(y) ? 1 : 0;       // blanks always last
+    return (x - y) * pfSort.dir;
+  });
+  var h = '<table><thead><tr>' + PF_COLS.map(function(c) {
+    var on = c[0] === pfSort.key;
+    return '<th><button class="pf-sort" data-key="' + c[0] + '" aria-pressed="' + on + '">' + c[1] + (on ? (pfSort.dir < 0 ? ' &darr;' : ' &uarr;') : '') + '</button></th>';
+  }).join('') + '</tr></thead><tbody>' + rows.map(function(c) {
+    return '<tr><td><span class="mono">' + esc(c.symbol) + '</span><div class="pick-name">' + esc(c.company) + '</div></td>' + PF_COLS.slice(1).map(function(k) { return '<td class="mono">' + (has(k[2](c)) ? k[3](k[2](c)) : dash()) + '</td>'; }).join('') + '</tr>';
+  }).join('') + '</tbody></table>' + noteRow('A dash means growth can&#39;t be measured because the company lost money in the earlier period. Margin and profit per $100 use the last 12 months.');
+  var el = document.getElementById('pfCompanies');
+  el.innerHTML = h;
+  el.querySelectorAll('.pf-sort').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var k = btn.getAttribute('data-key');
+      pfSort = { key: k, dir: pfSort.key === k ? -pfSort.dir : (k === 'name' ? 1 : -1) };
+      renderPfCompanies(list);
+      el.querySelector('[data-key="' + k + '"]').focus();
+    });
+  });
 }
 
 function renderRisk(k) {
   var need = function(n) { return '<span style="color:var(--gray-dark);font-size:12px;">needs ' + Math.max(0, n - k.days) + ' more trading days</span>'; };
-  document.getElementById('perfRisk').innerHTML = '<table><thead><tr><th>Measure</th><th>NoBull Index</th><th>S&amp;P 500</th><th>What it means</th></tr></thead><tbody>' +
+  document.getElementById('perfRisk').innerHTML = '<table class="pf-text"><thead><tr><th>Measure</th><th>NoBull Index</th><th>S&amp;P 500</th><th>What it means</th></tr></thead><tbody>' +
     '<tr><td>Max drawdown</td><td class="mono">' + pctOrDash(k.max_drawdown_pct) + '</td><td class="mono">' + pctOrDash(k.spy_max_drawdown_pct) + '</td><td style="color:var(--gray);font-size:12px;">Biggest drop from a high (deposits taken out). Every long-term investor lives through these.</td></tr>' +
     '<tr><td>Volatility (yearly)</td><td class="mono">' + (k.volatility_pct != null ? k.volatility_pct.toFixed(1) + '%' : need(k.min_days_vol)) + '</td><td class="mono">' + (k.spy_volatility_pct != null ? k.spy_volatility_pct.toFixed(1) + '%' : '') + '</td><td style="color:var(--gray);font-size:12px;">How much the value swings day to day.</td></tr>' +
     '<tr><td>Sharpe ratio</td><td class="mono">' + (k.sharpe != null ? k.sharpe.toFixed(2) : need(k.min_days_vol)) + '</td><td class="mono">' + (k.spy_sharpe != null ? k.spy_sharpe.toFixed(2) : '') + '</td><td style="color:var(--gray);font-size:12px;">Return per unit of risk (cash rate not deducted). Higher is better.</td></tr>' +
