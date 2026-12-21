@@ -19,6 +19,7 @@ const { initWebSocket, broadcastLeaderboard, broadcastPriceUpdate, broadcastStat
 const { fetchPrices, getPrice } = require('./jobs/fetchPrices');
 const { runQuarterCalendar } = require('./jobs/quarters');
 const nbiPerf = require('./jobs/nbiPerformance');
+const boxSync = require('./jobs/boxSync');
 
 // Competitions, picks and leagues are retired (data is kept in the database).
 // Set COMPETITIONS_ENABLED=true in Railway to switch them back on.
@@ -97,9 +98,12 @@ app.use(cors({
 }));
 app.use(express.json());
 
-// Rate limiting
+// Rate limiting, per visitor. Behind Railway's proxy every request shares one socket address,
+// so use the visitor address Railway passes along.
+const visitorKey = req => req.headers['x-real-ip'] || req.ip;
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
+  keyGenerator: visitorKey,
   max: 100,
   message: { error: 'Too many requests, try again later' }
 });
@@ -107,13 +111,17 @@ app.use('/api/', apiLimiter);
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
+  keyGenerator: visitorKey,
   max: 20,
   message: { error: 'Too many auth attempts, try again later' }
 });
 app.use('/api/auth/', authLimiter);
 
 // ==================== API ROUTES ====================
+// The site is open to everyone; only the admin page logs in, so new accounts are closed.
+if (!COMPETITIONS_ENABLED) app.post('/api/auth/register', (req, res) => res.status(403).json({ error: 'The site is open to everyone. No account needed.' }));
 app.use('/api/auth', authRoutes);
+app.use('/api/box', require('./routes/box'));
 app.use('/api/competitions', competitionsRoutes);
 app.use('/api/nbi', require('./routes/nbi'));
 if (COMPETITIONS_ENABLED) {
@@ -179,6 +187,9 @@ cron.schedule('*/30 13-21 * * 1-5', () => { syncNbi(); });
 
 // NBI performance: closing snapshot (runs after 4pm New York; extra runs are no-ops)
 cron.schedule('*/15 20-23 * * 1-5', () => { nbiPerf.recordDailySnapshot(); });
+
+// Weekly dashboard from Box: Wednesdays 6 am New York time, retried hourly until 10 am if it fails
+cron.schedule('0 6-10 * * 3', () => { boxSync.runWeekly(); }, { timezone: 'America/New_York' });
 
 // ==================== STARTUP ====================
 initWebSocket(server);

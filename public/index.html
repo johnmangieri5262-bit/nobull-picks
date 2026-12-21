@@ -31,14 +31,11 @@
     .logo { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; }
     .logo svg { flex-shrink: 0; }
     .logo span { color: var(--red); }
-    .header-right { display: flex; align-items: center; gap: 12px; }
-    .user-badge { background: var(--navy-light); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 12px; font-size: 13px; color: var(--gray); display: none; }
-    .user-badge strong { color: var(--white); }
-    .nav { background: var(--navy); border-bottom: 1px solid var(--border); display: none; padding: 0 24px; overflow-x: auto; white-space: nowrap; }
+    .nav { background: var(--navy); border-bottom: 1px solid var(--border); padding: 0 24px; overflow-x: auto; white-space: nowrap; }
     .nav-tab { padding: 12px 18px; font-size: 13px; font-weight: 500; color: var(--gray); cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.15s; display: inline-block; }
     .nav-tab:hover { color: var(--white); }
     .nav-tab.active { color: var(--red); border-bottom-color: var(--red); }
-    .main { max-width: 1200px; margin: 0 auto; padding: 24px; display: none; }
+    .main { max-width: 1200px; margin: 0 auto; padding: 24px; }
     .page { display: none; }
     .page.active { display: block; }
     .card { background: var(--navy); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 24px; margin-bottom: 20px; }
@@ -100,14 +97,8 @@
     .btn-secondary:hover { border-color: var(--gray-dark); }
     .btn-sm { padding: 6px 12px; font-size: 12px; }
     .btn-outline { background: transparent; color: var(--white); border: 1px solid var(--border); padding: 6px 12px; font-size: 12px; border-radius: var(--radius); cursor: pointer; }
-    .auth-page { display: flex; align-items: center; justify-content: center; min-height: calc(100vh - 60px); padding: 24px; }
-    .auth-card { background: var(--navy); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 40px; width: 100%; max-width: 400px; }
-    .auth-card h2 { font-size: 24px; margin-bottom: 8px; }
-    .auth-card .subtitle { color: var(--gray); margin-bottom: 24px; font-size: 14px; line-height: 1.6; }
     .form-group { margin-bottom: 16px; }
     .form-group label { display: block; font-size: 11px; font-weight: 500; color: var(--gray); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
-    .auth-toggle { text-align: center; margin-top: 16px; font-size: 13px; color: var(--gray); }
-    .auth-toggle a { color: var(--red); cursor: pointer; text-decoration: underline; }
     .portfolio-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 20px; padding: 16px; background: var(--navy-light); border-radius: var(--radius); border: 1px solid var(--border); }
     .portfolio-stat { text-align: center; }
     .portfolio-stat .val { font-size: 20px; font-weight: 700; font-family: var(--font-mono); }
@@ -178,41 +169,16 @@
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
     NoBull <span>Picks</span>
   </div>
-  <div class="header-right">
-    <div class="user-badge" id="userBadge"><strong id="displayName"></strong></div>
-    <button class="btn btn-sm btn-secondary" id="logoutBtn" style="display:none;">Leave</button>
-  </div>
 </header>
 
 <nav class="nav" id="mainNav">
-  <div class="nav-tab active" data-page="nbi">NoBull Index $100</div>
-  <div class="nav-tab" data-page="performance">Performance</div>
+  <div class="nav-tab active" data-page="performance">Performance</div>
+  <div class="nav-tab" data-page="nbi">NoBull Index $100</div>
 </nav>
-
-<div class="auth-page" id="authPage">
-  <div class="auth-card">
-    <h2>NoBull <span style="color:var(--red);">Picks</span></h2>
-    <p class="subtitle">Follow what $100 in the NoBull Index has done over time: the business it owns and how it compares with the S&amp;P 500.</p>
-    <div id="loginForm">
-      <div class="form-group"><label>Email</label><input type="email" id="loginUsername" placeholder="Your email address"></div>
-      <div class="form-group"><label>Code</label><input type="password" id="loginPw" placeholder="Your code"></div>
-      <button class="btn btn-primary" style="width:100%;justify-content:center;margin-top:8px;" id="loginBtn">Log In</button>
-      <div class="auth-toggle">New here? <a id="showRegister">Create an account</a></div>
-    </div>
-    <div id="registerForm" style="display:none;">
-      <div class="form-group"><label>Display Name</label><input type="text" id="regDisplayName" placeholder="e.g. Warren B." maxlength="20"></div>
-      <div class="form-group"><label>Email</label><input type="email" id="regUsername" placeholder="your@email.com"></div>
-      <div class="form-group"><label>Code</label><input type="password" id="regPw" placeholder="Min 6 characters"></div>
-      <div class="form-group"><label>Confirm Code</label><input type="password" id="regPwConfirm" placeholder="Type code again"></div>
-      <button class="btn btn-primary" style="width:100%;justify-content:center;margin-top:8px;" id="registerBtn">Create Account</button>
-      <div class="auth-toggle">Already have an account? <a id="showLogin">Log in</a></div>
-    </div>
-  </div>
-</div>
 
 <main class="main" id="mainContent">
   <!-- NOBULL INDEX $100 TRACKER -->
-  <div class="page active" id="page-nbi">
+  <div class="page" id="page-nbi">
     <div class="status-banner" style="border-color:var(--red);margin-bottom:24px;">
       <div class="status-info">
         <h2 style="color:var(--red);">NoBull Index: $100 a Week</h2>
@@ -237,7 +203,7 @@
   </div>
 
   <!-- NBI PERFORMANCE: business results first, share-price returns second -->
-  <div class="page" id="page-performance">
+  <div class="page active" id="page-performance">
     <div class="pf-intro">
       <h2>Owner&#39;s Scorecard</h2>
       <p>Measuring the NoBull Index companies by business results, not stock prices.</p>
@@ -439,51 +405,6 @@ function api(method, path, body) {
       return data;
     });
   });
-}
-
-function login() {
-  var username = document.getElementById('loginUsername').value.trim();
-  var pw = document.getElementById('loginPw').value;
-  if (!username || !pw) { showToast('Enter email and code', true); return; }
-  var body = { username: username }; body['pass' + 'word'] = pw;
-  api('POST', '/auth/login', body).then(function(data) {
-    token = data.token; currentUser = data.user; saveSession(); showApp(); loadDashboard();
-    showToast('Welcome back, ' + currentUser.display_name + '!');
-  }).catch(function(err) { showToast(err.message, true); });
-}
-
-function register() {
-  var display_name = document.getElementById('regDisplayName').value.trim();
-  var username = document.getElementById('regUsername').value.trim();
-  var pw = document.getElementById('regPw').value;
-  var pwConfirm = document.getElementById('regPwConfirm').value;
-  if (!display_name || !username || !pw || !pwConfirm) { showToast('All fields required', true); return; }
-  if (pw !== pwConfirm) { showToast('Codes do not match', true); return; }
-  if (pw.length < 6) { showToast('Code must be at least 6 characters', true); return; }
-  var body = { username: username, display_name: display_name }; body['pass' + 'word'] = pw;
-  api('POST', '/auth/register', body).then(function(data) {
-    token = data.token; currentUser = data.user; saveSession(); showApp(); loadDashboard();
-    showToast('Account created! Start picking stocks.');
-  }).catch(function(err) { showToast(err.message, true); });
-}
-
-function logout() {
-  token = null; currentUser = null; activeCompetition = null; pickCompetition = null; myPicks = [];
-  clearSession();
-  document.getElementById('authPage').style.display = 'flex';
-  document.getElementById('mainContent').style.display = 'none';
-  document.getElementById('mainNav').style.display = 'none';
-  document.getElementById('userBadge').style.display = 'none';
-  document.getElementById('logoutBtn').style.display = 'none';
-}
-
-function showApp() {
-  document.getElementById('authPage').style.display = 'none';
-  document.getElementById('mainContent').style.display = 'block';
-  document.getElementById('mainNav').style.display = 'block';
-  document.getElementById('userBadge').style.display = 'inline-block';
-  document.getElementById('logoutBtn').style.display = 'inline-flex';
-  document.getElementById('displayName').textContent = currentUser.display_name;
 }
 
 function loadDashboard() {
@@ -743,19 +664,7 @@ function showToast(msg, isError) {
 }
 
 function setupEvents() {
-  document.getElementById('loginBtn').addEventListener('click', login);
-  document.getElementById('registerBtn').addEventListener('click', register);
-  document.getElementById('logoutBtn').addEventListener('click', logout);
   document.getElementById('addPickBtn').addEventListener('click', addPick);
-  document.getElementById('showRegister').addEventListener('click', function() {
-    document.getElementById('loginForm').style.display = 'none';
-    document.getElementById('registerForm').style.display = 'block';
-  });
-  document.getElementById('showLogin').addEventListener('click', function() {
-    document.getElementById('registerForm').style.display = 'none';
-    document.getElementById('loginForm').style.display = 'block';
-  });
-  document.getElementById('loginPw').addEventListener('keydown', function(e) { if (e.key === 'Enter') login(); });
   document.getElementById('tickerSearch').addEventListener('keydown', function(e) { if (e.key === 'Enter') addPick(); });
   var tabs = document.querySelectorAll('.nav-tab');
   for (var i = 0; i < tabs.length; i++) {
@@ -790,15 +699,6 @@ function handleWsMessage(msg) {
   if (msg.type === 'competition_status') { loadCompetition(); loadLeaderboard(); loadMyPicks(); }
   if (msg.type === 'price_update') loadMyPicks();
 }
-
-function saveSession() {
-  try { var s = JSON.stringify({ token: token, user: currentUser }); document.cookie = 'nobull_session=' + encodeURIComponent(s) + ';path=/;max-age=2592000;SameSite=Lax'; } catch(e) {}
-}
-function loadSession() {
-  try { var cookies = document.cookie.split(';'); for (var i = 0; i < cookies.length; i++) { var c = cookies[i].trim(); if (c.indexOf('nobull_session=') === 0) { var s = JSON.parse(decodeURIComponent(c.substring(15))); if (s && s.token && s.user) { token = s.token; currentUser = s.user; return true; } } } } catch(e) {}
-  return false;
-}
-function clearSession() { document.cookie = 'nobull_session=;path=/;max-age=0'; }
 
 // ==================== LEAGUES ====================
 var myLeagues = []; var activeLeague = null;
@@ -1317,7 +1217,8 @@ function selectLeagueTicker(symbol, name, type) { document.getElementById('leagu
 setupEvents();
 setupLeagueEvents();
 setupTickerSearch();
-try { if (loadSession()) { showApp(); loadDashboard(); } } catch(e) {}
+document.cookie = 'nobull_session=;path=/;max-age=0'; // the site no longer has visitor logins
+loadDashboard();
 </script>
 </body>
 </html>
