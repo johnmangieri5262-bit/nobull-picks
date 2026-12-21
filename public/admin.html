@@ -239,6 +239,13 @@
           <div id="nbiResult" class="text-sm text-gray" style="margin-top:10px;"></div>
         </div>
         <div class="card">
+          <div class="card-title">Automatic: every Wednesday at 6 am (New York)</div>
+          <p class="text-sm text-gray" style="margin-bottom:12px;">The site reads the dashboard straight from your Box file, privately. If the file also has an Inputs tab, the company financials update too. If anything goes wrong, the current figures stay as they are.</p>
+          <button class="btn btn-secondary btn-sm" id="boxConnectBtn">Connect Box</button>
+          <button class="btn btn-green btn-sm" id="boxRunBtn" style="margin-left:8px;">Update now</button>
+          <div id="boxStatus" class="text-sm text-gray" style="margin-top:10px;white-space:pre-line;"></div>
+        </div>
+        <div class="card">
           <div class="card-title">Weekly: NB Index BM Dashboard</div>
           <p class="text-sm text-gray" style="margin-bottom:12px;">Upload this week&#39;s dashboard (.xlsx). The site reads the SPX Medians, BM, Finance Model, NBS Data, 3yr averages and Cash Flow tabs for the NBI vs S&amp;P 500 comparison.</p>
           <input type="file" id="bmFile" accept=".xlsx">
@@ -387,6 +394,7 @@ function login() {
 function loadAll() {
   loadOverview();
   loadNbiInputs();
+  loadBox();
   loadCompetitions();
   loadUsers();
   loadInvites();
@@ -655,6 +663,29 @@ document.getElementById('spSaveBtn').addEventListener('click', function() {
   api('POST', '/admin/sp500', body).then(function() { document.getElementById('spResult').textContent = 'Saved.'; showToast('S&P 500 figures saved'); })
     .catch(function(e) { document.getElementById('spResult').textContent = 'Error: ' + e.message; showToast(e.message, true); });
 });
+function loadBox() {
+  api('GET', '/admin/box').then(function(b) {
+    var lines = [];
+    if (!b.configured) lines.push('Not set up yet. Missing in Railway: ' + b.missing.join(', ') + '.', 'Address to give Box (Redirect URI): ' + b.redirect_uri);
+    else lines.push(b.connected ? 'Box is connected.' : 'Box is not connected yet. Click Connect Box and sign in.');
+    if (b.last) lines.push('Last update ' + new Date(b.last.at).toLocaleString() + ': ' + b.last.message);
+    document.getElementById('boxStatus').textContent = lines.join('\n');
+    document.getElementById('boxConnectBtn').disabled = !b.configured;
+    document.getElementById('boxConnectBtn').textContent = b.connected ? 'Reconnect Box' : 'Connect Box';
+    document.getElementById('boxRunBtn').disabled = !b.connected;
+  }).catch(function() {});
+}
+document.getElementById('boxConnectBtn').addEventListener('click', function() {
+  var w = window.open('', '_blank'); // opened on the click so the browser doesn't block it
+  api('POST', '/admin/box/connect').then(function(r) { if (w) w.location = r.url; else window.location = r.url; })
+    .catch(function(e) { if (w) w.close(); showToast(e.message, true); });
+});
+document.getElementById('boxRunBtn').addEventListener('click', function() {
+  var btn = this; btn.disabled = true; document.getElementById('boxStatus').textContent = 'Getting the file from Box (can take a minute)...';
+  api('POST', '/admin/box/run').then(function() { showToast('Updated from Box'); document.getElementById('bmResult').textContent = ''; document.getElementById('modelResult').textContent = ''; loadNbiInputs(); })
+    .catch(function(e) { showToast(e.message, true); }).then(loadBox);
+});
+window.addEventListener('focus', function() { if (token) loadBox(); }); // refresh after signing in on the Box tab
 function loadNbiInputs() {
   api('GET', '/admin/nbi-inputs').then(function(d) {
     var when = function(x) { return x ? (x.filename || '') + ' (uploaded ' + x.uploaded_at + ' UTC' + (x.as_of ? ', as of ' + x.as_of : '') + ')' : 'Not uploaded yet'; };

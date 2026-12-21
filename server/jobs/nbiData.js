@@ -72,9 +72,15 @@ function findHeaderRows(ws, col, text) {
   return out;
 }
 
+// Accepts the file's bytes, or a workbook that is already open (the Box update reads one file twice)
+async function openWorkbook(src) {
+  if (src instanceof ExcelJS.Workbook) return src;
+  var wb = new ExcelJS.Workbook(); await wb.xlsx.load(src); return wb;
+}
+
 // ---------- 1. Owner Financial Model ----------
 async function parseOwnerModel(buffer, filename) {
-  var wb = new ExcelJS.Workbook(); await wb.xlsx.load(buffer);
+  var wb = await openWorkbook(buffer);
   var ws = wb.getWorksheet('Inputs');
   if (!ws) throw new Error('No "Inputs" tab found. Is this the NBI Owner Financial Model?');
   var hr = findHeaderRows(ws, 1, 'Ticker')[0];
@@ -117,7 +123,7 @@ function median(a) { var s = a.filter(function(x) { return x != null && isFinite
 function mean(a) { var s = a.filter(function(x) { return x != null && isFinite(x); }); return s.length ? s.reduce(function(p, x) { return p + x; }, 0) / s.length : null; }
 
 async function parseBmDashboard(buffer, filename) {
-  var wb = new ExcelJS.Workbook(); await wb.xlsx.load(buffer);
+  var wb = await openWorkbook(buffer);
   var need = ['SPX Medians', 'BM', 'Finance Model', 'NBS Data'];
   var missingSheets = need.filter(function(n) { return !wb.getWorksheet(n); });
   if (missingSheets.length) throw new Error('Missing tabs: ' + missingSheets.join(', ') + '. Is this the NB Index BM Dashboard?');
@@ -203,6 +209,11 @@ async function parseBmDashboard(buffer, filename) {
     if (spRows[k]) nbi[k].spx = spRows[k];
   });
 
+  // Never replace good figures with a half-empty sheet
+  if (sp.companies < 400 || sp.median.ev_ltm == null || Object.keys(nbi).length < 5) {
+    throw new Error('The dashboard looks incomplete (' + sp.companies + ' S&P 500 companies, ' + Object.keys(nbi).length + ' NBI companies). Nothing was changed.');
+  }
+
   var data = { as_of: sp.as_of || nbsDate, prices_as_of: nbsDate, sp500: sp, nbi: nbi };
   save('bm_dashboard', data, filename);
   return { as_of: data.as_of, sp500_companies: sp.companies, nbi_companies: Object.keys(nbi).length, sp500_median: sp.median };
@@ -223,4 +234,4 @@ function saveSp500(body, spyPrice) {
   return d;
 }
 
-module.exports = { parseOwnerModel, parseBmDashboard, saveSp500, load, norm, finnhubSymbol };
+module.exports = { openWorkbook, parseOwnerModel, parseBmDashboard, saveSp500, load, norm, finnhubSymbol };

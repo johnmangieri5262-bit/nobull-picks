@@ -56,6 +56,19 @@ router.get('/nbi-inputs', (req, res) => {
   res.json({ owner_model: pick(nbiData.load('owner_model')), bm_dashboard: pick(nbiData.load('bm_dashboard')), sp500: nbiData.load('sp500') });
 });
 
+// ----- Weekly update from Box -----
+const boxSync = require('../jobs/boxSync');
+router.get('/box', (req, res) => res.json(boxSync.status()));
+// Returns the Box sign-in address; the admin signs in on Box itself
+router.post('/box/connect', (req, res) => {
+  try { res.json({ url: boxSync.connectUrl() }); } catch (err) { res.status(400).json({ error: err.message }); }
+});
+router.post('/box/run', async (req, res) => {
+  const r = await boxSync.run('manual');
+  if (!r.ok) return res.status(400).json({ error: r.message });
+  res.json(r);
+});
+
 // GET /api/admin/stats — overall platform stats
 router.get('/stats', (req, res) => {
   const users = db.prepare('SELECT COUNT(*) as count FROM users').get().count;
