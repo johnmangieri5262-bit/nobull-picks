@@ -193,8 +193,8 @@
     </div>
     <div class="portfolio-summary" id="nbiSummary" style="display:none;"></div>
     <div class="card pf" id="returnsCard" style="display:none;">
-      <div class="card-title">Returns vs S&amp;P 500 <span class="pf-sub">(the same $100 a week in SPY)</span></div>
-      <div id="perfChart"></div>
+      <div class="card-title">Returns vs S&amp;P 500 <span class="pf-sub">(percent gain, with the weekly $100 deposits taken out)</span></div>
+      <div id="perfChart" style="position:relative;"></div>
       <div id="perfReturns" class="pf-scroll" style="margin-top:18px;"></div>
       <details class="pf-details"><summary>Risk &amp; consistency</summary><div id="perfRisk" class="pf-scroll"></div></details>
       <details class="pf-details"><summary>Which holdings drove the gain</summary><div id="perfSegments" style="margin:12px 0 16px;"></div><div id="perfContrib" class="pf-scroll"></div></details>
@@ -1006,32 +1006,82 @@ function renderRisk(k) {
     '<tr><td>Up days</td><td class="mono">' + (k.up_days_pct != null ? k.up_days_pct.toFixed(0) + '%' : dash()) + '</td><td></td><td style="color:var(--gray);font-size:12px;">Share of trading days that ended higher.</td></tr></tbody></table>';
 }
 
+// Percent gain since the first day with each $100 deposit removed, the same math as the table below it.
+// Account value would jump $100 every week and hide the difference between the two lines.
+function growthSeries(pts) {
+  var n = 1, s = 1, spOk = !!pts[0].spy_value;
+  return pts.map(function(p, i) {
+    if (i) {
+      var a = pts[i - 1], dep = p.invested - a.invested;
+      if (a.value > 0) n *= (p.value - dep) / a.value;
+      if (a.spy_value > 0 && p.spy_value != null) s *= (p.spy_value - dep) / a.spy_value; else spOk = false;
+    }
+    return { date: p.date, value: p.value, spy_value: p.spy_value, invested: p.invested, nbi: (n - 1) * 100, spy: spOk ? (s - 1) * 100 : null };
+  });
+}
+
+var perfData = null;
 function renderPerfChart(d) {
-  var pts = d.series;
-  if (pts.length < 2) {
-    document.getElementById('perfChart').innerHTML = '<div class="empty-state">The chart fills in as daily closing values are recorded (one point per trading day). Today: NoBull Index ' + fmtMoney(d.value) + (d.spy_value ? ' vs S&amp;P 500 ' + fmtMoney(d.spy_value) : '') + ' on ' + fmtMoney(d.invested) + ' put in.</div>';
+  perfData = d;
+  var box = document.getElementById('perfChart');
+  if (d.series.length < 2) {
+    box.innerHTML = '<div class="empty-state">The chart starts tomorrow: it adds one point per trading day.</div>';
     return;
   }
-  var W = 760, H = 240, P = { l: 56, r: 12, t: 12, b: 28 };
-  var vals = []; pts.forEach(function(p) { vals.push(p.value, p.invested); if (p.spy_value) vals.push(p.spy_value); });
-  var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad;
+  var pts = growthSeries(d.series), last = pts[pts.length - 1], hasSp = last.spy != null;
+  // Drawn at the card's real width so the text stays readable on a phone
+  var W = Math.max(box.clientWidth || 760, 260), H = W < 500 ? 230 : 280, P = { l: 44, r: W < 500 ? 62 : 118, t: 14, b: 28 };
+  var vals = [0]; pts.forEach(function(p) { vals.push(p.nbi); if (p.spy != null) vals.push(p.spy); });
+  var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), raw = Math.max(hi - lo, 0.5) / 4;
+  var mag = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), step = [1, 2, 5, 10].map(function(k) { return k * mag; }).filter(function(k) { return k >= raw; })[0];
+  var i0 = Math.floor(lo / step + 1e-9), i1 = Math.ceil(hi / step - 1e-9); if (i1 === i0) i1++;
+  lo = i0 * step; hi = i1 * step;
   var x = function(i) { return P.l + i * (W - P.l - P.r) / (pts.length - 1); };
   var y = function(v) { return P.t + (hi - v) * (H - P.t - P.b) / (hi - lo); };
-  var line = function(key) { var d0 = ''; pts.forEach(function(p, i) { if (p[key] == null) return; d0 += (d0 ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p[key]).toFixed(1); }); return d0; };
+  var line = function(key) { var o = ''; pts.forEach(function(p, i) { if (p[key] != null) o += (o ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p[key]).toFixed(1); }); return o; };
   var grid = '';
-  for (var g = 0; g <= 4; g++) { var v = lo + (hi - lo) * g / 4; grid += '<line x1="' + P.l + '" x2="' + (W - P.r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#2a2a2a"/><text x="' + (P.l - 6) + '" y="' + (y(v) + 4) + '" fill="#888" font-size="11" text-anchor="end">$' + v.toFixed(0) + '</text>'; }
-  var labels = '<text x="' + P.l + '" y="' + (H - 8) + '" fill="#888" font-size="11">' + fmtDate(pts[0].date) + '</text><text x="' + (W - P.r) + '" y="' + (H - 8) + '" fill="#888" font-size="11" text-anchor="end">' + fmtDate(pts[pts.length - 1].date) + '</text>';
-  var last = pts[pts.length - 1];
-  document.getElementById('perfChart').innerHTML =
-    '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block;" role="img" aria-label="Account value with $100 a week: NoBull Index vs S&amp;P 500 vs money put in">' + grid +
-    '<path d="' + line('invested') + '" fill="none" stroke="#555" stroke-width="1.5" stroke-dasharray="4 4"/>' +
-    '<path d="' + line('spy_value') + '" fill="none" stroke="#8a8f98" stroke-width="2"/>' +
-    '<path d="' + line('value') + '" fill="none" stroke="#c41e1e" stroke-width="2.5"/>' + labels + '</svg>' +
-    '<div style="display:flex;gap:18px;flex-wrap:wrap;font-size:12px;margin-top:6px;color:var(--gray);">' +
-    '<span><span style="display:inline-block;width:12px;height:3px;background:#c41e1e;vertical-align:middle;"></span> NoBull Index ' + fmtMoney(last.value) + '</span>' +
-    '<span><span style="display:inline-block;width:12px;height:3px;background:#8a8f98;vertical-align:middle;"></span> S&amp;P 500 (SPY) ' + (last.spy_value ? fmtMoney(last.spy_value) : '--') + '</span>' +
-    '<span><span style="display:inline-block;width:12px;border-top:2px dashed #555;vertical-align:middle;"></span> Put in ' + fmtMoney(last.invested) + '</span></div>';
+  for (var g = i0; g <= i1; g++) {
+    var v = g * step, t = (v > 0 ? '+' : '') + v.toFixed(step < 1 ? 1 : 0) + '%';
+    grid += '<line x1="' + P.l + '" x2="' + (W - P.r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + (g === 0 ? '#5a5a5a' : '#2a2a2a') + '"/><text x="' + (P.l - 8) + '" y="' + (y(v) + 4) + '" fill="#a0a0a0" font-size="11" text-anchor="end">' + t + '</text>';
+  }
+  var shortDate = function(s) { return fmtDate(s).replace(/, \d{4}$/, ''); };
+  var dates = '<text x="' + P.l + '" y="' + (H - 6) + '" fill="#a0a0a0" font-size="11">' + shortDate(pts[0].date) + '</text><text x="' + (W - P.r) + '" y="' + (H - 6) + '" fill="#a0a0a0" font-size="11" text-anchor="end">' + shortDate(last.date) + '</text>';
+  // Label each line at its end; keep the two labels from overlapping
+  var yn = y(last.nbi), ys = hasSp ? y(last.spy) : null, ln = yn, ls = ys;
+  if (hasSp && Math.abs(yn - ys) < 18) { var mid = (yn + ys) / 2, up = yn <= ys ? -9 : 9; ln = mid + up; ls = mid - up; }
+  var end = function(yy, ly, color, name, val) {
+    return '<circle cx="' + x(pts.length - 1) + '" cy="' + yy + '" r="4" fill="' + color + '" stroke="#1a1a1a" stroke-width="2"/>' +
+      '<text x="' + (x(pts.length - 1) + 10) + '" y="' + (ly + 4) + '" fill="#f0f0f0" font-size="12">' + (W < 500 ? '' : name + ' ') + '<tspan font-weight="600">' + (val >= 0 ? '+' : '') + val.toFixed(1) + '%</tspan></text>';
+  };
+  var key = function(color, name) { return '<span><span style="display:inline-block;width:14px;height:3px;border-radius:2px;background:' + color + ';vertical-align:middle;"></span> ' + name + '</span>'; };
+  box.innerHTML =
+    '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" style="display:block;max-width:100%;touch-action:pan-y;" role="img" aria-label="Percent gain since ' + fmtDate(pts[0].date) + ': NoBull Index ' + fmtPct(last.nbi) + (hasSp ? ', S&amp;P 500 ' + fmtPct(last.spy) : '') + '">' + grid + dates +
+    (hasSp ? '<path d="' + line('spy') + '" fill="none" stroke="' + PF_SP + '" stroke-width="2" stroke-linejoin="round"/>' : '') +
+    '<path d="' + line('nbi') + '" fill="none" stroke="' + PF_NBI + '" stroke-width="2.5" stroke-linejoin="round"/>' +
+    (hasSp ? end(ys, ls, PF_SP, 'S&amp;P 500', last.spy) : '') + end(yn, ln, PF_NBI, 'NoBull', last.nbi) +
+    '<line id="perfCross" y1="' + P.t + '" y2="' + (H - P.b) + '" stroke="#888" visibility="hidden"/></svg>' +
+    '<div id="perfTip" style="display:none;position:absolute;top:8px;pointer-events:none;background:var(--navy-dark);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.6;white-space:nowrap;"></div>' +
+    '<div style="display:flex;gap:18px;flex-wrap:wrap;font-size:12px;margin-top:8px;color:var(--gray);">' + key(PF_NBI, 'NoBull Index') + (hasSp ? key(PF_SP, 'S&amp;P 500 (SPY)') : '') + '</div>';
+
+  var svg = box.querySelector('svg'), cross = document.getElementById('perfCross'), tip = document.getElementById('perfTip');
+  var hide = function() { cross.setAttribute('visibility', 'hidden'); tip.style.display = 'none'; };
+  var show = function(e) {
+    var px = e.clientX - svg.getBoundingClientRect().left;
+    var i = Math.max(0, Math.min(pts.length - 1, Math.round((px - P.l) / (W - P.l - P.r) * (pts.length - 1)))), p = pts[i];
+    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible');
+    tip.innerHTML = '<strong>' + fmtDate(p.date) + '</strong><br>NoBull ' + fmtPct(p.nbi) + ' &middot; ' + fmtMoney(p.value) +
+      (p.spy != null ? '<br>S&amp;P 500 ' + fmtPct(p.spy) + ' &middot; ' + fmtMoney(p.spy_value) : '') + '<br><span style="color:var(--gray);">' + fmtMoney(p.invested) + ' put in so far</span>';
+    tip.style.display = 'block';
+    var left = x(i) + 12; if (left + tip.offsetWidth > W) left = x(i) - tip.offsetWidth - 12;
+    tip.style.left = Math.max(0, left) + 'px';
+  };
+  svg.addEventListener('pointermove', show); svg.addEventListener('pointerdown', show); svg.addEventListener('pointerleave', hide);
 }
+var perfResize;
+window.addEventListener('resize', function() {
+  clearTimeout(perfResize);
+  perfResize = setTimeout(function() { if (perfData && document.getElementById('perfChart').clientWidth) renderPerfChart(perfData); }, 150);
+});
 
 // ==================== NOBULL OFFICIAL PICKS ====================
 function loadOfficialPicks() {
