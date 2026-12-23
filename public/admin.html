@@ -130,6 +130,9 @@
       <label>Password</label>
       <input type="password" id="loginPass" placeholder="Password">
     </div>
+    <label style="display:flex;align-items:center;gap:8px;margin-bottom:14px;font-size:13px;text-transform:none;letter-spacing:normal;cursor:pointer;">
+      <input type="checkbox" id="loginStay" style="width:auto;margin:0;"> Stay logged in on this computer (30 days)
+    </label>
     <button class="btn btn-primary" style="width:100%;justify-content:center;" id="loginBtn">Log In</button>
   </div>
 </div>
@@ -360,6 +363,10 @@
 <script>
 var API_BASE = window.location.origin + '/api';
 var token = null;
+// "Stay logged in": the login (never the password) is kept in this browser until it expires or you log out
+var STAY_KEY = 'nobull_admin_login';
+function savedLogin() { try { return localStorage.getItem(STAY_KEY); } catch (e) { return null; } }
+function rememberLogin(t) { try { if (t) localStorage.setItem(STAY_KEY, t); else localStorage.removeItem(STAY_KEY); } catch (e) {} }
 
 function api(method, path, body) {
   var opts = { method: method, headers: { 'Content-Type': 'application/json' } };
@@ -382,12 +389,30 @@ function login() {
   api('POST', '/auth/login', { username: username, password: password })
     .then(function(data) {
       if (!data.user.is_admin) { showToast('Admin access required', true); return; }
-      token = data.token;
-      document.getElementById('loginPage').style.display = 'none';
-      document.getElementById('adminApp').style.display = 'block';
-      loadAll();
+      rememberLogin(document.getElementById('loginStay').checked ? data.token : null);
+      openAdmin(data.token);
     })
     .catch(function(err) { showToast(err.message, true); });
+}
+
+function openAdmin(t) {
+  token = t;
+  document.getElementById('loginPage').style.display = 'none';
+  document.getElementById('adminApp').style.display = 'block';
+  loadAll();
+}
+
+// Reopen with the saved login if the server still accepts it
+function resumeLogin() {
+  var t = savedLogin();
+  if (!t) return;
+  fetch(API_BASE + '/auth/me', { headers: { 'Authorization': 'Bearer ' + t } }).then(function(res) {
+    if (res.status === 401 || res.status === 404) { rememberLogin(null); showToast('Please log in again', true); return; }
+    if (!res.ok) throw new Error('Server error');
+    return res.json().then(function(d) {
+      if (d.user && d.user.is_admin) { if (!token) openAdmin(t); } else rememberLogin(null);
+    });
+  }).catch(function() { showToast('Could not check your saved login. Refresh to try again.', true); });
 }
 
 // ==================== LOAD DATA ====================
@@ -632,7 +657,7 @@ function showToast(msg, isError) {
 // ==================== EVENTS ====================
 document.getElementById('loginBtn').addEventListener('click', login);
 document.getElementById('loginPass').addEventListener('keydown', function(e) { if (e.key === 'Enter') login(); });
-document.getElementById('logoutBtn').addEventListener('click', function() { window.location.reload(); });
+document.getElementById('logoutBtn').addEventListener('click', function() { rememberLogin(null); window.location.reload(); });
 document.getElementById('newCompBtn').addEventListener('click', function() { document.getElementById('compModal').classList.add('visible'); });
 document.getElementById('compModalCancel').addEventListener('click', function() { document.getElementById('compModal').classList.remove('visible'); });
 document.getElementById('compModalSave').addEventListener('click', createCompetition);
@@ -728,6 +753,8 @@ for (var i = 0; i < sidebarItems.length; i++) {
     });
   })(sidebarItems[i]);
 }
+
+resumeLogin();
 </script>
 </body>
 </html>
